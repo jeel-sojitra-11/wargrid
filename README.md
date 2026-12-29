@@ -1,0 +1,87 @@
+# WARGRID · Last Squad
+
+A playable browser vehicle battle royale. Pick a car in the 3D garage and select **Quick Play** or **Practice**. No registration, database, asset CDN or paid API is needed. The project is ready for local play. There is no verified public deployment yet.
+
+## Run locally
+
+Use Node.js 24 and npm 11. In the repository root run
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [localhost on port 5173](http://localhost:5173). Node serves the [health endpoint](http://localhost:3001/health), anonymous sessions and Socket.IO on port 3001. Use a second browser tab to join the same queue within eight seconds, or copy a private invitation. Every tab gets its own ephemeral session. For LAN testing open the computer's private IP on port 5173 and allow both ports through the local firewall. HTTPS is required for offline caching outside localhost.
+
+The client and server each have a .env.example file. Local defaults work without copying them. Use an origin with no trailing slash for VITE_SERVER_URL. An origin includes its scheme and the port if nonstandard. A VITE_ variable is publicly readable.
+
+| Command from root | Purpose |
+| --- | --- |
+| `npm run dev -w client` | Run Vite alone and practice without a match server |
+| `npm start` | Start the Node server |
+| `npm run build` | Build the release client into client/dist |
+| `npm run preview -w client` | Preview client/dist on port 4173 |
+| `npm test` | Run the simulation and socket integration tests |
+| `npm run e2e -- all --built` | Start a preview and an isolated local game server, then test the build in installed Chrome |
+| `node tests/measure.js` | Repeat a synthetic simulation and snapshot size measurement |
+
+The browser harness uses Playwright with installed Chrome. To use installed Edge set the environment variable BROWSER to msedge. Browser screenshots are written to .qa and excluded from Git. The production service worker caches the game shell, fonts, scripts and effects on the first successful online visit. Wait for installation before taking the page offline. The initial visit needs connectivity to the static host. Sessions and match messages are never cached.
+
+## Playing
+
+- Choose **Solo**, **Duo** or **Squad**, then press **Quick Play**. Public arenas wait eight seconds, count down, and fill any remaining seats with labeled AI. Up to 16 drivers play. Players are grouped by arrival in teams of one, two or four. Friendly fire is disabled. The last surviving team wins.
+- A private host can pick team size and the regular six-minute storm schedule or a three-minute rapid storm. Share the six-character code or invitation URL. The host starts the match. **Play again** from an online round enters a fresh public queue. Create a new private code for a private rematch.
+- Practice runs the same simulation in the browser with 15 bots and three difficulty choices. Settings pause practice. Online rounds continue while menus are open. Watch a teammate or remaining opponent after elimination, or exit immediately.
+- The cyan boundary damages vehicles outside it. The dashed circle previews the next contraction. The storm closes completely at the end of the schedule. A round can end much earlier. The compass faces north at zero. Open the map and click to place a shared team marker. Nearby contacts have red dots within 140 meters or 45 meters in a blackout.
+- Drive through floating pickups. Green repairs, gold reloads, white reinforces armor, blue shields, orange refills boost, pink upgrades weapon damage, cyan adds an ability core, purple recharges abilities. Reverse or turn away from obstacles. Orange chevrons mark jumps on northbound highway lanes.
+- A five-second warning precedes a GRID SHIFT. Low gravity changes jumps. Blackouts reduce vision. Magnetic storms drain boost. Live roads refill it. Overdrive boosts all vehicles. Stay close to the moving supply carrier or a gold beacon for periodic rewards. Flux walls interrupt east-west movement. Core rush adds energy pickups.
+- The garage changes class, paint and stripes. Headlights, engine revs and turret demonstrations are local previews. Settings, nickname and win totals persist on the device. Clear site data to reset them.
+
+| Desktop | Action |
+| --- | --- |
+| W / S, A / D | Accelerate or reverse, steer |
+| Shift, Space | Boost, handbrake |
+| Mouse, left and right buttons | Aim, fire, zoom |
+| F, R | Cycle through four weapons, reload |
+| Q, E | Timed defense shield, spend a core on the class ability |
+| C, M, Tab, Esc | Cycle chase, gunner and overhead views, open map, hold standings, open settings |
+
+On touchscreens use the steering pad, throttle, brake and action buttons. Drag the right side to aim. Landscape is recommended. Settings can mirror the layout. A standard gamepad uses the left stick for steering, right stick for aiming, triggers for throttle and brake, LB for boost, RB or A for fire, B for handbrake, X for reload and Y for camera. Use D-pad up, down and left for shield, core and weapon switch.
+
+## Implementation
+
+The React and Vite client uses Zustand, Tailwind, Three.js, React Three Fiber and Drei. It builds the environment and all eight vehicles from geometry and materials in client/src/game. The procedural model families share parts. Terrain uses a fixed seed and a two-kilometer square play area. Match seeds vary teams' starting positions, loot and events. The game uses a custom arcade drivetrain, impulses, height-field contact and spatially indexed obstacles. Rapier runs the optional local debris physics on High and above.
+
+The Node, Express and Socket.IO process in server/src owns all live matches. shared contains driving, combat, AI, map generation and protocol validation. The server simulates at 30 Hz, normally emitting 15 snapshots per second. Inputs include a sequence number and controls. Clients predict local movement, replay unacknowledged controls and smooth rendered positions and angles. Distant rivals are omitted from positional data outside a relevance radius. A stricter HUD radius controls map detection. The server resolves ammunition, collision, projectiles, pickups, zones and winners. All rooms are held in a single process. Scaling past one replica requires room routing and shared session infrastructure.
+
+The renderer uses geometry batches, instanced environmental sectors, adaptive pixel ratio and detail reduction. Low and Medium reduce geometry and skip planar reflection, shadow maps, Rapier fragments and cinematic passes. High adds a planar garage reflection, dynamic sunlight shadows, HDR post-processing on compatible devices, bloom, a vignette and a speed-dependent radial blur option. Ultra increases shadow and reflection resolution and antialiasing. Cinematic lifts the resolution ceiling and increases terrain, vegetation and particle density. If the browser lacks the float render-target extension the renderer skips the HDR pass. Use a WebGL 2 browser with hardware acceleration. Sound starts after interaction and uses synthesized engine, weather, weapon and impact cues.
+
+## Privacy and operation
+
+The server issues a random UUID and a random 32-byte bearer token over POST /session. The token stays in tab memory. Sessions expire after an hour. Disconnected seats are reserved for about 30 seconds, then bots can take over. A refresh creates a new session. A process restart forgets all rooms and credentials. Finished rooms expire in a minute. The server stores room membership, nicknames, game state, timestamps and temporary rate counters in memory. Rate counters use the request IP and session ID. A reverse proxy may pool visitors behind one observed address. Configure proxy trust only for a verified deployment topology. The application logs startup and operational errors. The hosting providers may keep access logs.
+
+Production requires a list of explicit HTTPS origins. Use TLS termination and secure WebSockets. Requests are capped at 60 session issuances per observed IP per minute, 80 events per session per second, 18 non-driving actions per second, and 2 KiB per inbound Socket.IO message. In-process guardrails are 48 rooms and 4,096 sessions. These limits are not measured hosting capacity. Monitor /health for RSS and rooms. SIGTERM and SIGINT close the listener. The application has no persistent secrets, accounts, analytics or payment code.
+
+## Deployment on a zero budget
+
+No deployment credentials are stored here. The source must be accessible to the hosting accounts. Use one backend instance. Keep the repository root as the project root for both services so shared modules are available.
+
+1. Check [Vercel's Hobby terms](https://vercel.com/legal/terms) for this competition. Use Hobby only for an eligible personal or noncommercial project. Reserve a Vercel project and obtain its stable HTTPS production origin. Avoid automatic team upgrades.
+2. Review [Render Free limits](https://render.com/docs/free) and [WebSocket support](https://render.com/docs/websocket). Use a free workspace without a payment method or billable resources. Render grants 750 shared free instance hours per workspace per month. An idle service can sleep after 15 minutes without incoming HTTP or WebSocket traffic. Outbound bandwidth and build minutes have separate limits. With no payment method, exceeding limits can suspend service or block builds. Confirm the dashboard shows a zero-cost plan before creating resources. Free hosting cannot guarantee continuous availability.
+3. On Render create a Blueprint from render.yaml. Alternatively choose a free Node web service, install with `npm ci --omit=dev --workspace server`, start with `npm start`, and set the health path to /health. Set NODE_ENV to production and CLIENT_ORIGIN to the exact Vercel origin without a trailing slash. Render supplies PORT. Visit the backend /health over HTTPS.
+4. On Vercel set VITE_SERVER_URL to the backend HTTPS origin. The root vercel.json runs npm ci and npm run build and serves client/dist. Redeploy after changing the environment variable. If the final domain differs, update CLIENT_ORIGIN on Render. The Socket.IO service must stay on the Node host.
+5. Check the public lobby in two fresh browsers, confirm unique callsigns and Online status, then join a private Duo room, move, fire, place a shared waypoint and complete a match. Repeat with the backend offline and test cached practice. Publish the URLs to judges only after verification.
+
+## Troubleshooting
+
+- **Offline or reconnecting** — Check the health endpoint, exact allowed origin, build-time backend URL, WebSocket upgrade support and host limits. Sleeping services can take time to start. The client retries in the background.
+- **Blank or slow scene** — Check WebGL 2 and hardware acceleration, then reduce quality. Browser context restoration reloads the app. Close extra game tabs on slower GPUs.
+- **Old build** — Close all tabs for this origin so a waiting service worker can activate. If necessary clear site storage and reopen online.
+- **Ports already in use** — Reuse the existing dev process or stop your own previous process. Changing the client port also requires an allowed origin on the backend.
+- **Missing sound** — Click or tap in the tab and check independent engine and effects levels.
+
+See [QA and remaining work](QA.md) for measured results, limitations and unverified features.
+
+## License
+
+Original project code and procedural assets use the MIT license in LICENSE. Dependencies retain their own licenses. Orbitron, Barlow Condensed and Rajdhani are bundled locally through Fontsource. The fonts use the SIL Open Font License and Lucide supplies the interface icons.

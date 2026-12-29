@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: wargrid-arena
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev --workspace server
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeployTrigger: off
+    envVars:
+      - key: NODE_VERSION
+        value: 24.15.0
+      - key: NODE_ENV
+        value: production
+      - key: CLIENT_ORIGIN
+        sync: false

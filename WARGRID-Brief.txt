@@ -1,0 +1,22 @@
+WARGRID: LAST SQUAD
+
+WARGRID is a browser-based 3D vehicle battle royale. Drive an armed
+vehicle, collect upgrades and survive the shrinking storm. The last
+driver or team standing wins. No login or registration is required.
+
+Implemented features
+
+- Real-time Solo, Duo and Squad matches for up to 16 players
+- Private rooms with invite links and AI bots to fill empty seats
+- Offline practice with three difficulty levels
+- Eight customizable vehicles, four weapons, shields and abilities
+- A 2 x 2 km battlefield with nine GRID SHIFT events
+- Tactical minimap, team waypoints, leaderboard and spectator mode
+- Keyboard, mouse, touch and gamepad controls
+- Sound effects, graphics settings and server-side gameplay validation
+
+Current status
+
+Playable locally. All 10 automated tests passed. Public deployment,
+advanced vehicle physics, more realistic graphics, a soundtrack and
+testing on physical mobile devices remain unfinished.

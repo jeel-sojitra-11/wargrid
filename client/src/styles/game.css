@@ -1,0 +1,740 @@
+@import "tailwindcss";
+:root {
+  font-family: Rajdhani, sans-serif;
+  --hot: #ff681d;
+  --cool: #adc1cc;
+  --line: #acccdc42;
+  --plate: linear-gradient(115deg, #202e38ee, #12212bda);
+  font-size: clamp(13px, 1.12vw, 21px);
+  color: #f5f8fa;
+  font-weight: 600;
+}
+* {
+  box-sizing: border-box;
+}
+body,
+main,
+#root {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+button {
+  font: inherit;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.56em;
+  cursor: pointer;
+  letter-spacing: 0.048em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: inherit;
+  transition: 0.16s;
+  background: none;
+  border: 0;
+  padding: 0;
+  white-space: nowrap;
+}
+button:hover {
+  color: white;
+  filter: brightness(1.3);
+  background-color: #c6efff14;
+}
+button:active {
+  transform: scale(0.975);
+}
+button:disabled {
+  opacity: 0.47;
+  cursor: default;
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid #ffb677;
+  outline-offset: 3px;
+}
+button svg,
+.stat svg,
+.spec svg,
+footer svg,
+.rotate svg,
+.connection svg {
+  width: 1.18em;
+  height: 1.18em;
+  flex-shrink: 0;
+}
+small,
+.overline,
+.rotate,
+footer,
+.connection {
+  font-weight: 700;
+  font-size: 0.8rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--cool);
+}
+.stage,
+.wash,
+.overlay,
+.hud {
+  position: absolute;
+  inset: 0;
+}
+.stage {
+  cursor: grab;
+  touch-action: none;
+}
+.stage:active {
+  cursor: grabbing;
+}
+.stage.battle {
+  cursor: crosshair;
+}
+.wash {
+  pointer-events: none;
+  background:
+    linear-gradient(
+      90deg,
+      #050b10f7,
+      #060c11cf 19%,
+      #070f155c 36%,
+      transparent 56%
+    ),
+    linear-gradient(
+      180deg,
+      #0610179c,
+      transparent 24%,
+      transparent 67%,
+      #050b10ba 92%,
+      #040b10ed
+    ),
+    radial-gradient(ellipse at 57% 44%, transparent 50%, #020a1170);
+}
+header,
+nav,
+.profile,
+.connection,
+footer,
+footer span,
+.rotate,
+.pickrow,
+.overline,
+.stat,
+.spec,
+.checks label,
+.title div,
+.row,
+.warnings .shift,
+.skills {
+  display: flex;
+  align-items: center;
+}
+header,
+footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  padding: 0 3.6vw;
+}
+header {
+  height: clamp(64px, 9.6vh, 105px);
+  background: linear-gradient(180deg, #071016ed, #0c151c98);
+  border-bottom: 1px solid var(--line);
+  gap: 1.5rem;
+  z-index: 3;
+}
+.logo {
+  width: 3.44rem;
+  margin-right: 0.85rem;
+}
+.logo img {
+  width: 100%;
+  height: auto;
+}
+nav {
+  height: 100%;
+  gap: 1.9rem;
+}
+nav button {
+  height: 100%;
+  font-size: 1.04rem;
+  letter-spacing: 0.112em;
+  padding: 0 0.91rem;
+  position: relative;
+  color: #bfced6;
+}
+nav button.current {
+  background: linear-gradient(transparent, #ff62131f);
+  color: white;
+}
+.current:after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  background: var(--hot);
+  height: 3px;
+  box-shadow: 0 0 18px #ff590bb0;
+}
+.spacer {
+  flex: 1;
+}
+.connection {
+  gap: 0.59em;
+  letter-spacing: 0.095em;
+  color: #ffac76;
+}
+.live {
+  color: #76eab1;
+}
+.profile {
+  text-transform: none;
+  border-inline: 1px solid var(--line);
+  height: 2.15rem;
+  letter-spacing: 0.03em;
+  padding: 0 1.65rem;
+  font-size: 1.02rem;
+}
+.profile svg:first-child {
+  color: var(--hot);
+}
+.profile svg:last-child {
+  width: 0.75em;
+  color: var(--cool);
+}
+.tool {
+  width: 1.9rem;
+  height: 2.2rem;
+  font-size: 1.19rem;
+}
+.playmenu {
+  position: absolute;
+  left: 5.15vw;
+  top: 49.4%;
+  transform: translateY(-50%);
+  width: clamp(310px, 27vw, 548px);
+  display: flex;
+  flex-direction: column;
+  gap: 0.79rem;
+}
+.title {
+  width: 118%;
+  margin-bottom: 2.15rem;
+  container-type: inline-size;
+}
+.title h1 {
+  transform-origin: left center;
+}
+.title h1 {
+  font:
+    900 15.55cqw/0.99 Orbitron,
+    sans-serif;
+  letter-spacing: -0.067em;
+  transform: skewX(-10deg) scaleY(1.15);
+  margin: 0 0 1.3cqw -0.05em;
+  background: linear-gradient(#fff 24%, #d2dadd 80%, #9daeb4);
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 5px 3px #02070a77);
+}
+.title div {
+  color: var(--hot);
+  gap: 2.4cqw;
+  font: 800 5.28cqw/1.4 "Barlow Condensed";
+  letter-spacing: 0.55em;
+  white-space: nowrap;
+  width: 97%;
+  padding-top: 1.6cqw;
+}
+.title i {
+  height: 2px;
+  flex: 1;
+  background: var(--hot);
+  transform: skewX(-25deg);
+}
+.title i:last-child {
+  margin-left: -0.46em;
+}
+.title h1 {
+  letter-spacing: -0.039em;
+  transform: skewX(-10deg) scale(1.125, 1.18);
+}
+.overline {
+  gap: 1rem;
+  margin: 0 0 0.65rem;
+  color: #e0e8ec;
+  letter-spacing: 0.155em;
+}
+.overline span {
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.overline b {
+  font-size: 0.76rem;
+  color: #97a8b2;
+}
+.seg,
+.pair,
+.swatches,
+.indices {
+  display: flex;
+  gap: 0.5rem;
+}
+.seg button,
+.pair button,
+.wide,
+.dialog > button:not(.close),
+.primary,
+.picker .pickrow > button:not(.vehicleName),
+.hud button,
+.warnings .shift {
+  background: var(--plate);
+  border: 1px solid var(--line);
+  height: 3.14rem;
+}
+.seg button,
+.pair button,
+.swatches button {
+  flex: 1;
+}
+.seg button {
+  font-size: 0.96rem;
+  gap: 0.39rem;
+}
+button.selected {
+  border: 1px solid var(--hot);
+  background: linear-gradient(115deg, #ff682630, #ff762212);
+  color: #ff823d;
+  box-shadow: inset 0 -2px var(--hot);
+}
+button.primary,
+.dialog > button.primary {
+  position: relative;
+  overflow: hidden;
+  min-height: 3.45rem;
+  letter-spacing: 0.06em;
+  background: linear-gradient(109deg, #ff802a, #ff5b10 78%);
+  color: #120f0d;
+  font: 800 1.45rem "Barlow Condensed";
+  border: 0;
+  clip-path: polygon(0 0, 100% 0, 100% 76%, 96% 100%, 0 100%);
+  gap: 0.51em;
+}
+button.play {
+  font-size: 2.17rem;
+  height: 4.67rem;
+  margin-top: 0.32rem;
+  letter-spacing: 0.044em;
+}
+button.play small {
+  position: absolute;
+  right: 0;
+  top: -69%;
+  font: 800 9rem/1 "Barlow Condensed";
+  color: #52170024;
+  letter-spacing: -0.14em;
+  transform: scaleX(0.69);
+}
+button.primary:hover {
+  filter: brightness(1.12);
+  color: black;
+}
+.wide {
+  height: 3.68rem;
+  font-size: 1.15rem;
+  background: linear-gradient(100deg, #263846f2, #16222ce6);
+  font-weight: 700;
+}
+.wide small {
+  font-size: 0.69rem;
+  border: 1px solid #a5bac25e;
+  padding: 0.08rem 0.36rem;
+  margin-left: 0.21rem;
+}
+.pair button {
+  height: 3.25rem;
+  font-size: 0.92rem;
+  letter-spacing: 0.025em;
+}
+.pair button:hover,
+.wide:hover,
+.seg button:hover {
+  border-color: var(--hot);
+}
+.picker {
+  position: absolute;
+  bottom: 10.6%;
+  left: 65%;
+  transform: translateX(-50%);
+  text-align: center;
+}
+.rotate {
+  justify-content: center;
+  gap: 0.6rem;
+  letter-spacing: 0.12em;
+  font-size: 0.72rem;
+  color: #dae4e8;
+  margin-bottom: 0.88rem;
+  text-shadow: 0 1px 4px #000;
+}
+.rotate svg {
+  width: 1.24rem;
+  height: 1.24rem;
+}
+.picker .pickrow > button:not(.vehicleName) {
+  height: 2.69rem;
+  width: 2.69rem;
+  font-size: 1.22rem;
+  background: #08111891;
+}
+.vehicleName {
+  flex-direction: column;
+  min-width: 15rem;
+  gap: 0.19rem;
+  text-shadow: 0 2px 13px black;
+}
+.vehicleName strong {
+  font: 800 2.12rem/1 "Barlow Condensed";
+  letter-spacing: 0.068em;
+}
+.vehicleName small {
+  color: #d1dce1;
+  letter-spacing: 0.21em;
+  font-size: 0.76rem;
+}
+.indices {
+  justify-content: center;
+  gap: 0.28rem;
+  margin-top: 0.55rem;
+}
+.indices button {
+  background: linear-gradient(#a5b4b893, #a5b4b893) center/100% 3px no-repeat;
+  width: 1.12rem;
+  height: 0.94rem;
+  transform: skew(-28deg);
+}
+.indices .lit {
+  background-image: linear-gradient(var(--hot), var(--hot));
+  width: 2.05rem;
+}
+footer {
+  bottom: 0;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  height: 6.3%;
+  font-size: 0.78rem;
+  letter-spacing: 0.102em;
+  background: #050c1182;
+}
+footer span {
+  gap: 0.76rem;
+}
+footer svg {
+  font-size: 1rem;
+}
+footer b,
+footer span:first-child svg,
+.garage > small,
+.dialog > small {
+  color: var(--hot);
+}
+footer i {
+  width: 1px;
+  height: 0.82rem;
+  background: var(--line);
+  margin: 0 0.35rem;
+}
+.garage {
+  gap: 0.95rem;
+}
+.back {
+  justify-content: start;
+  color: var(--cool);
+  margin-bottom: 0.84rem;
+}
+h2 {
+  font: 800 2.76rem/1 "Barlow Condensed";
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  margin: 0;
+}
+.garage h2 {
+  font-size: 3.66rem;
+  margin-top: -0.76rem;
+}
+.stat,
+.spec {
+  gap: 0.58rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.stat meter {
+  margin-left: auto;
+  width: 54%;
+  height: 0.75rem;
+  accent-color: var(--hot);
+}
+.stat b {
+  width: 2em;
+  text-align: right;
+}
+.spec {
+  font-size: 0.94rem;
+  border-block: 1px solid var(--line);
+  padding: 1rem 0;
+}
+.spec svg {
+  color: var(--hot);
+}
+.spec svg:nth-child(2) {
+  margin-left: auto;
+}
+.swatches button {
+  height: 2.5rem;
+  clip-path: polygon(12% 0, 100% 0, 88% 100%, 0 100%);
+  color: black;
+}
+.overlay {
+  z-index: 8;
+  background: #03090eb8;
+  backdrop-filter: blur(9px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+}
+.loading {
+  background: #071016;
+}
+.loading .title {
+  width: min(460px, 76vw);
+}
+.dialog {
+  width: min(94vw, 31rem);
+  max-height: 93dvh;
+  overflow: auto;
+  touch-action: pan-y;
+  position: relative;
+  padding: 2.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.16rem;
+  background: linear-gradient(135deg, #1a2833, #0b141d 83%);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--hot);
+  box-shadow: 0 14px 90px #02070aaa;
+}
+.dialog > * {
+  flex-shrink: 0;
+}
+.dialog h2 {
+  font-size: 2.36rem;
+  margin-bottom: 0.32rem;
+}
+.dialog p {
+  color: #cddae3;
+  font-size: 1.08rem;
+  line-height: 1.36;
+  margin: 0;
+}
+.dialog strong {
+  font: 800 4rem "Barlow Condensed";
+  color: var(--hot);
+}
+.dialog .close {
+  position: absolute;
+  top: 1.43rem;
+  right: 1.3rem;
+  width: 2.6rem;
+  height: 2.6rem;
+}
+.dialog label {
+  display: flex;
+  align-items: center;
+  gap: 0.66rem;
+}
+.dialog input:not([type]),
+.dialog select {
+  background: #080f15;
+  color: white;
+  border: 1px solid #596676;
+  padding: 0.47rem 0.8rem;
+  font: inherit;
+  user-select: text;
+}
+.dialog input:not([type]) {
+  height: 3.15rem;
+  width: 100%;
+}
+.dialog select,
+.dialog input[type="range"] {
+  margin-left: auto;
+  width: 51%;
+}
+.dialog label b {
+  width: 2.32rem;
+  text-align: right;
+}
+input {
+  accent-color: var(--hot);
+}
+.checks,
+.keys,
+.teams {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.65rem;
+}
+.keys {
+  font-size: 0.93rem;
+}
+kbd {
+  display: block;
+  color: #ff813d;
+  font: 700 0.95rem Rajdhani;
+}
+@media (max-height: 750px) and (min-aspect-ratio: 1/1) {
+  :root {
+    font-size: clamp(10px, 1.91vh, 14px);
+  }
+  .playmenu {
+    width: min(28vw, 52vh);
+  }
+  header {
+    height: 10%;
+  }
+  .title {
+    margin-bottom: 1.3rem;
+  }
+  .garage {
+    gap: 0.66rem;
+  }
+  .picker {
+    bottom: 8%;
+  }
+}
+@media (max-aspect-ratio: 105/100) {
+  :root {
+    font-size: clamp(12px, 1.57vh, 16px);
+  }
+  header {
+    height: 7%;
+    padding: 0 3vw;
+    gap: 0.87rem;
+    min-height: 42px;
+  }
+  .profile svg,
+  .connection,
+  .logo,
+  footer,
+  .rotate {
+    display: none;
+  }
+  .profile {
+    padding: 0 0.52rem;
+    font-size: 0.88rem;
+    max-width: 7em;
+    overflow: hidden;
+  }
+  .tool {
+    width: 1.24rem;
+  }
+  nav {
+    gap: 0.98rem;
+  }
+  nav button {
+    padding: 0;
+    font-size: 0.9rem;
+    letter-spacing: 0.026em;
+  }
+  .wash {
+    background: linear-gradient(
+      #061019da,
+      transparent 28%,
+      transparent 46%,
+      #060d14b3 57%,
+      #060d14 72%
+    );
+  }
+  .playmenu {
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(90vw, 44vh);
+    bottom: 3%;
+    top: auto;
+    gap: 0.6rem;
+  }
+  .playmenu .title {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 70vh;
+    width: min(80vw, 40vh);
+  }
+  .picker {
+    left: 50%;
+    bottom: 37.5%;
+  }
+  .vehicleName strong {
+    font-size: 1.7rem;
+  }
+  .seg button,
+  .pair button {
+    height: 2.98rem;
+  }
+  button.play {
+    height: 4rem;
+  }
+  .indices {
+    margin-top: 0.11rem;
+  }
+  .garage {
+    height: 32%;
+    overflow: auto;
+    touch-action: pan-y;
+    gap: 0.52rem;
+    background: #080f15b0;
+    padding: 1rem;
+  }
+  .garage > * {
+    flex-shrink: 0;
+  }
+  .garage h2 {
+    font-size: 2.3rem;
+  }
+}
+@media (max-height: 540px) and (min-aspect-ratio: 105/100) {
+  :root {
+    font-size: 2.31vh;
+  }
+  .playmenu {
+    width: 53vh;
+    gap: 0.55rem;
+  }
+  .title {
+    margin-bottom: 0.77rem;
+  }
+  .garage {
+    height: 76%;
+    overflow: auto;
+    touch-action: pan-y;
+  }
+  .garage > * {
+    flex-shrink: 0;
+  }
+  .picker {
+    bottom: 7%;
+  }
+  .rotate {
+    display: none;
+  }
+  .dialog {
+    font-size: 1.26rem;
+    width: min(92vw, 44rem);
+  }
+}

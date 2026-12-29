@@ -1,0 +1,144 @@
+import { ui, game } from "../../stores/session";
+import { water } from "../../../../shared/world";
+let ctx,
+  motor,
+  motorGain,
+  filter,
+  noise,
+  air,
+  airGain,
+  last = 0,
+  previous = 0,
+  priorHits = 0,
+  lastShot = 0,
+  lastSpeed = 0;
+function activate() {
+  if (!window.AudioContext) return;
+  if (!ctx) {
+    ctx = new AudioContext();
+    motor = ctx.createOscillator();
+    motor.type = "sawtooth";
+    motorGain = ctx.createGain();
+    motorGain.gain.value = 0;
+    filter = ctx.createBiquadFilter();
+    filter.frequency.value = 190;
+    motor.connect(filter).connect(motorGain).connect(ctx.destination);
+    motor.start();
+    noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const bed = ctx.createBufferSource();
+    bed.buffer = noise;
+    bed.loop = true;
+    air = ctx.createBiquadFilter();
+    air.type = "lowpass";
+    airGain = ctx.createGain();
+    airGain.gain.value = 0;
+    bed.connect(air).connect(airGain).connect(ctx.destination);
+    bed.start();
+  }
+  if (ctx.state === "suspended") ctx.resume();
+}
+function fx(freq, end, duration, amp = 0.1, pan = 0, hiss = false) {
+  if (!ctx || ui().settings.muted) return;
+  const t = ctx.currentTime,
+    gain = ctx.createGain(),
+    node = hiss ? ctx.createBufferSource() : ctx.createOscillator(),
+    f = ctx.createBiquadFilter();
+  if (hiss) {
+    node.buffer = noise;
+    f.type = "lowpass";
+  } else node.type = "triangle";
+  const param = hiss ? f.frequency : node.frequency;
+  param.setValueAtTime(freq, t);
+  param.exponentialRampToValueAtTime(end, t + duration);
+  gain.gain.value = (amp * ui().settings.fx) / 100;
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+  const pos = ctx.createStereoPanner();
+  pos.pan.value = pan;
+  node.connect(f).connect(gain).connect(pos).connect(ctx.destination);
+  node.start();
+  node.stop(t + duration);
+}
+function cue(type) {
+  if (type === "win") fx(220, 1050, 0.88, 0.29);
+  else if (type === "lose") fx(140, 30, 1.1, 0.32);
+  else if (type === "shot") {
+    fx(160, 32, 0.22, 0.47);
+    fx(6000, 230, 0.23, 0.51, 0, true);
+  } else fx(560, 850, 0.09);
+}
+function frame(p, s) {
+  if (!ctx) return;
+  const { muted, engine, car } = ui().settings,
+    rev = performance.now() < game.rev;
+  const v = rev ? 35 : Math.abs(p?.speed || 0),
+    t = ctx.currentTime;
+  motor.frequency.setTargetAtTime(
+    33 + (p?.car ?? car) * 3 + v * 1.52 + (v % 14) * 2,
+    t,
+    0.072,
+  );
+  filter.frequency.setTargetAtTime(151 + v * 6, t, 0.06);
+  motorGain.gain.setTargetAtTime(
+    !muted && (rev || (p && p.hp)) ? (engine / 100) * (0.09 + v * 0.003) : 0,
+    t,
+    0.05,
+  );
+  const spray = p && water(p.x, p.z),
+    rain = s && (s.event === 2 || Math.floor(s.tick / 1800) % 4 === 2);
+  air.frequency.setTargetAtTime(
+    spray ? 2600 : rain ? 1700 : 300 + v * 11,
+    t,
+    0.15,
+  );
+  airGain.gain.setTargetAtTime(
+    !muted && s
+      ? (ui().settings.fx / 100) * (0.018 + v * 0.002 + (rain ? 0.12 : 0))
+      : 0,
+    t,
+    0.08,
+  );
+  if (p && lastSpeed - v > 15 && p.hit) fx(810, 65, 0.42, 0.74, 0, true);
+  if (
+    p &&
+    v > 13 &&
+    (game.keys.Space || game.input.slide) &&
+    lastSpeed - v > 0.1
+  )
+    fx(1200, 470, 0.135, 0.057, 0, true);
+  lastSpeed = v;
+  if (!s || !p) {
+    last = previous = priorHits = lastShot = 0;
+    return;
+  }
+  for (const e of s.fx)
+    if (e.id > last) {
+      last = e.id;
+      const x = e.x - p.x,
+        z = e.z - p.z,
+        d = Math.hypot(x, z);
+      if (e.type === "loot" && d < 8) cue("loot");
+      if (e.type === "blast" || e.type === "hit") {
+        const pan = (x * Math.cos(p.yaw) + z * Math.sin(p.yaw)) / (d + 1);
+        fx(
+          2400,
+          60,
+          e.type === "blast" ? 0.95 : 0.17,
+          (e.type === "blast" ? 1.4 : 0.45) / (1 + d * 0.048),
+          pan,
+          true,
+        );
+      }
+    }
+  for (const b of s.shots)
+    if (b.by === p.id && b.id > lastShot) {
+      lastShot = b.id;
+      cue("shot");
+    }
+  if (p.hits > priorHits) fx(970, 410, 0.083);
+  if (p.reload > previous) fx(1500, 880, 0.32, 0.26, 0, true);
+  previous = p.reload;
+  priorHits = p.hits;
+}
+export const audio = { activate, frame, cue };
