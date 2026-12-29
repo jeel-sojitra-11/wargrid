@@ -2,6 +2,7 @@ import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { paints } from "../../../../shared/config";
+import { detailPaint, headlight } from "../environment/materials";
 const pi = Math.PI;
 export function label(text, color = "white", w = 512, h = 256) {
   const el = document.createElement("canvas");
@@ -160,8 +161,11 @@ export function vehicle(id, color, stripe = true, hi = true, lights = true) {
     glass = metal(0x0b1b24, 0.63, 0.11),
     rubber = metal(0x16191b, 0.08, 0.83),
     white = metal(0xc9c6af, 0.42);
-  const led = new T.MeshBasicMaterial({
-      color: lights ? new T.Color(3, 4, 5) : 0x455764,
+  if (hi) detailPaint(paint);
+  const led = new T.MeshStandardMaterial({
+      color: 0x435469,
+      emissive: lights ? new T.Color(3, 4, 5) : 0x000000,
+      emissiveMap: hi ? headlight() : null,
     }),
     red = new T.MeshBasicMaterial({ color: 0xff2609 });
   const sport = id === 1 || id === 7,
@@ -511,16 +515,179 @@ export function vehicle(id, color, stripe = true, hi = true, lights = true) {
       for (let i of [-1, 1])
         t.cyl(gunmetal, 0.108 * i, 0.36, 1.32, 0.038, 1.09, pi / 2);
   }
+  // Rear cooling bank, drive protection, tow hooks and class-specific equipment.
+  box(dark, 0, 0.73, -length - 0.016, w * 1.76, 0.32, 0.15, 0, 0, 0, 0.054);
+  for (const side of [-1, 1]) {
+    box(
+      black,
+      side * w * 0.66,
+      deck - 0.24,
+      -length - 0.04,
+      0.61,
+      0.17,
+      0.07,
+      0,
+      0,
+      0,
+      0.028,
+    );
+    for (let i = 0; i < 4; i++)
+      box(
+        red,
+        side * (w * 0.49 + i * 0.106),
+        deck - 0.235,
+        -length - 0.085,
+        0.077,
+        0.076,
+        0.026,
+      );
+    cyl(silver, side * 0.71, 0.54, -length - 0.067, 0.106, 0.41, pi / 2);
+    cyl(black, side * 0.71, 0.54, -length - 0.28, 0.081, 0.024, pi / 2);
+    if (hi) {
+      add(
+        new T.TorusGeometry(0.082, 0.024, 8, 20),
+        paint,
+        side * 0.46,
+        0.61,
+        -length - 0.13,
+      );
+      for (const z of [-length + 0.8, length - 0.8]) {
+        const path = [];
+        for (let i = 0; i <= 100; i++)
+          path.push(
+            new T.Vector3(
+              side * 0.86 + 0.075 * Math.sin(i * 0.53),
+              r * 0.48 + i * 0.007,
+              z + 0.075 * Math.cos(i * 0.53),
+            ),
+          );
+        add(
+          new T.TubeGeometry(new T.CatmullRomCurve3(path), 98, 0.018, 6, false),
+          paint,
+        );
+      }
+      for (let j = 0; j < 7; j++)
+        cyl(
+          silver,
+          side * w * 1.053,
+          0.645,
+          -0.66 + j * 0.22,
+          0.022,
+          0.032,
+          0,
+          pi / 2,
+          6,
+        );
+      rod(silver, [0.84 * side, 0.57, 1.9], [0.53 * side, 0.44, 2.41], 0.035);
+    }
+    if (heavy || id === 2) {
+      box(
+        gunmetal,
+        side * 0.77,
+        deck + 0.22,
+        -length + 0.66,
+        0.41,
+        0.44,
+        1.08,
+        0,
+        0,
+        0,
+        0.063,
+      );
+      for (let i = 0; i < 3; i++)
+        box(
+          black,
+          side * 0.77,
+          deck + 0.22,
+          -length + 0.27 + i * 0.39,
+          0.45,
+          0.47,
+          0.045,
+        );
+    }
+    if (tank)
+      for (let i = 0; i < 23; i++)
+        box(gunmetal, side * 1.21, 0.982, -2.19 + i * 0.197, 0.75, 0.11, 0.133);
+    if (boat) box(dark, side * 1.29, 0.76, 0, 0.37, 0.46, 4.27, 0, 0, 0, 0.19);
+  }
+  if (sport) {
+    box(
+      dark,
+      0,
+      deck + 0.4,
+      -length + 0.11,
+      2.26,
+      0.087,
+      0.38,
+      -0.21,
+      0,
+      0,
+      0.031,
+    );
+    for (const side of [-1, 1])
+      box(
+        gunmetal,
+        side * 0.69,
+        deck + 0.14,
+        -length + 0.11,
+        0.06,
+        0.57,
+        0.17,
+        -0.14,
+      );
+  }
+  for (let i = 0; i < 8; i++)
+    box(gunmetal, 0, 0.64 + i * 0.042, -length - 0.121, 0.76, 0.019, 0.049);
+  if (hi) {
+    add(
+      new T.PlaneGeometry(0.51, 0.158),
+      label("WG 07", "#e1e3da", 512, 156),
+      0,
+      0.836,
+      -length - 0.15,
+      0,
+      pi,
+    );
+    for (let i = 0; i < 12; i++)
+      t.cyl(
+        silver,
+        Math.sin((i * pi) / 6) * 0.348,
+        0.104,
+        Math.cos((i * pi) / 6) * 0.348,
+        0.025,
+        0.052,
+        0,
+        0,
+        6,
+      );
+    if (id !== 5) {
+      t.cyl(
+        black,
+        0,
+        0.39,
+        1.79 * (tank ? 1.63 : 1) + 0.181,
+        0.099,
+        0.012,
+        pi / 2,
+      );
+      t.box(black, -0.23, 0.62, 0, 0.163, 0.143, 0.39, 0, 0, 0, 0.032);
+      t.cyl(led, -0.23, 0.62, 0.207, 0.052, 0.036, pi / 2);
+      for (let j = 0; j < 5; j++)
+        t.box(black, 0.269, 0.34, 0.23 - j * 0.091, 0.029, 0.13, 0.035);
+    }
+  }
   batch(turret);
   batch(body);
-  root.userData = { body, turret, wheels, r, paint };
+  root.userData = { body, turret, wheels, r, paint, red, led, glass };
   return root;
 }
 export function dispose(group) {
   group.traverse((o) => {
+    if (o.isInstancedMesh) o.dispose();
     if (o.geometry) o.geometry.dispose();
     if (o.material) {
       o.material.map?.dispose();
+      o.material.emissiveMap?.dispose();
       o.material.dispose();
     }
   });

@@ -77,6 +77,48 @@ const shader = {
  #include <colorspace_fragment>
  }`,
 };
+// Integrate scattered light along the view ray inside the overhead light pool.
+// The hull's front face gives the entry point, its local slab bounds give the exit.
+function lightShafts(room) {
+  const geometry = new T.BoxGeometry(5.6, 7.2, 6.6);
+  const material = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    vertexShader: `
+    varying vec3 pos,ray;
+    void main(){
+      pos=position;
+      vec4 view=modelViewMatrix*vec4(position,1.);
+      ray=view.xyz*mat3(modelViewMatrix);
+      gl_Position=projectionMatrix*view;
+    }`,
+    fragmentShader: `
+    varying vec3 pos,ray;
+    void main(){
+      vec3 d=normalize(ray);
+      vec3 dist=(vec3(2.8,3.6,3.3)-pos*sign(d))/max(abs(d),vec3(.00001));
+      float stride=min(min(dist.x,dist.y),dist.z)/16.;
+      vec3 samplePos=pos+d*stride*.5;
+      float light=0.;
+      for(int i=0;i<16;i++){
+        float h=3.6-samplePos.y;
+        vec2 footprint=vec2(.61,2.)+h*vec2(.3,.17);
+        vec2 uv=samplePos.xz/footprint;
+        float falloff=1.-smoothstep(.18,1.,dot(uv,uv));
+        light+=falloff*stride/(1.+h*.82);
+        samplePos+=d*stride;
+      }
+      gl_FragColor=vec4(.55,.81,1.,1.-exp(-light*.052));
+    }`,
+  });
+  for (const x of [-6, 6])
+    for (const z of [-3, 3]) {
+      const volume = new T.Mesh(geometry, material);
+      volume.position.set(x, 3.6, z);
+      room.add(volume);
+    }
+}
 export function hangar(quality) {
   const room = new T.Group(),
     shell = new T.Group();
@@ -188,6 +230,7 @@ export function hangar(quality) {
     flare(i * 3.34, 0.22, -6.99, 3.75, 0.52, true);
   }
   batch(shell);
+  if (quality >= 3) lightShafts(room);
   const floor =
     quality >= 2
       ? new Reflector(new T.PlaneGeometry(29, 29), {

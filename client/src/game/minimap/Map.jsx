@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import { game, ui, set, waypoint, save, useUI } from "../../stores/session";
-import { props, river } from "../../../../shared/world";
+import { props, river, height, ramps } from "../../../../shared/world";
 import { dist, clamp } from "../../../../shared/config";
 import { focus } from "../../../../shared/protocol";
 let atlas;
@@ -15,6 +15,14 @@ function terrain() {
   c.fillRect(-1000, -1000, 2000, 2000);
   c.fillStyle = "#294642";
   c.fillRect(-1000, -1000, 800, 2000);
+  for (let x = -1000; x < 1000; x += 6)
+    for (let z = -1000; z < 1000; z += 6) {
+      const h = height(x, z),
+        v = height(x + 4, z + 6) - h;
+      c.fillStyle = v > 0.16 ? "#a9dfdf17" : "#020b1240";
+      if (Math.abs(h % 5) < 0.42) c.fillStyle = "#aec7b635";
+      c.fillRect(x, z, 6, 6);
+    }
   c.fillStyle = "#287588";
   for (let i = -1000; i < 1000; i++) c.fillRect(river(i) - 26, i, 52, 3);
   c.fillStyle = "#717976";
@@ -31,6 +39,8 @@ function terrain() {
       Math.max(o.d, 6),
     );
   }
+  c.fillStyle = "#ffb54c";
+  for (const r of ramps) c.fillRect(r.x - 4, r.z - 7, 8, 14);
   c.strokeStyle = "#ffffff18";
   c.lineWidth = 2;
   for (let i = -1000; i <= 1000; i += 100) {
@@ -78,11 +88,41 @@ export default function MapView({ full = false }) {
       c.setLineDash([7 / scale, 6 / scale]);
       dot(s.zone, s.zone.next, "#eeeeee", true);
       c.setLineDash([]);
+      if (!full) {
+        c.save();
+        c.translate(p.x, p.z);
+        c.rotate(p.yaw);
+        const beam = c.createRadialGradient(0, 0, 1, 0, 0, (n * 0.57) / scale);
+        beam.addColorStop(0, "#b4fffb4f");
+        beam.addColorStop(1, "#8df2ff00");
+        c.fillStyle = beam;
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.arc(0, 0, (n * 0.57) / scale, -2.22, -0.92);
+        c.closePath();
+        c.fill();
+        c.restore();
+      }
+      if (s.event === 7) {
+        c.fillStyle = "#78d6ff";
+        c.fillRect(41, -110, 8, 220);
+      }
       for (const l of s.loot) if (l.kind === 6) dot(l, 3 / scale, "#44f5f5");
       if (s.beacon && [5, 6].includes(s.event))
         dot(s.beacon, 11 / scale, "#ffe562", true);
       const mark = ui().online ? s.marks : s.marks[p.team];
-      if (mark?.x != null) dot(mark, 9 / scale, "#fa6cff", true);
+      if (mark?.x != null) {
+        c.beginPath();
+        c.moveTo(p.x, p.z);
+        c.lineTo(mark.x, mark.z);
+        c.strokeStyle = "#fa6cff";
+        c.lineWidth = 2 / scale;
+        c.setLineDash([6 / scale, 6 / scale]);
+        c.stroke();
+        c.setLineDash([]);
+        dot(mark, 9 / scale, "#fa6cff", true);
+        dot(mark, 4 / scale, "#fa6cff");
+      }
       for (const q of s.players)
         if (
           q.hp &&

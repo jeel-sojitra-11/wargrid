@@ -11,7 +11,9 @@ npm ci
 npm run dev
 ```
 
-Open [localhost on port 5173](http://localhost:5173). Node serves the [health endpoint](http://localhost:3001/health), anonymous sessions and Socket.IO on port 3001. Use a second browser tab to join the same queue within eight seconds, or copy a private invitation. Every tab gets its own ephemeral session. For LAN testing open the computer's private IP on port 5173 and allow both ports through the local firewall. HTTPS is required for offline caching outside localhost.
+For a local demo with the production assets, run `npm run build` and then `npm run showcase`. Open [the local game](http://127.0.0.1:5267) in two browsers. Use the default client environment with VITE_SERVER_URL unset. The demo binds to loopback and serves both the compiled game and the live game server on the same port.
+
+For development, open [localhost on port 5173](http://localhost:5173). Node serves the [health endpoint](http://localhost:3001/health), anonymous sessions and Socket.IO on port 3001. Use a second browser tab to join the same queue within eight seconds, or copy a private invitation. Every tab gets its own ephemeral session. For LAN testing open the computer's private IP on port 5173 and allow both ports through the local firewall. HTTPS is required for offline caching outside localhost.
 
 The client and server each have a .env.example file. Local defaults work without copying them. Use an origin with no trailing slash for VITE_SERVER_URL. An origin includes its scheme and the port if nonstandard. A VITE_ variable is publicly readable.
 
@@ -23,6 +25,9 @@ The client and server each have a .env.example file. Local defaults work without
 | `npm run preview -w client` | Preview client/dist on port 4173 |
 | `npm test` | Run the simulation and socket integration tests |
 | `npm run e2e -- all --built` | Start a preview and an isolated local game server, then test the build in installed Chrome |
+| `node tests/browser.js video --built` | Sample five seconds in Cinematic at fixed 1920 × 1080. Add `--adaptive` to allow scaling |
+| `node tests/browser.js weather --direct` | Check controlled Blackout and Magnetic Storm events on the single-port build. Stop any running showcase first |
+| `node tests/browser.js solo firefox --direct` | Smoke-test the compiled game in Playwright Firefox. Substitute webkit or msedge for the other engines |
 | `node tests/measure.js` | Repeat a synthetic simulation and snapshot size measurement |
 
 The browser harness uses Playwright with installed Chrome. To use installed Edge set the environment variable BROWSER to msedge. Browser screenshots are written to .qa and excluded from Git. The production service worker caches the game shell, fonts, scripts and effects on the first successful online visit. Wait for installation before taking the page offline. The initial visit needs connectivity to the static host. Sessions and match messages are never cached.
@@ -50,11 +55,13 @@ On touchscreens use the steering pad, throttle, brake and action buttons. Drag t
 
 ## Implementation
 
-The React and Vite client uses Zustand, Tailwind, Three.js, React Three Fiber and Drei. It builds the environment and all eight vehicles from geometry and materials in client/src/game. The procedural model families share parts. Terrain uses a fixed seed and a two-kilometer square play area. Match seeds vary teams' starting positions, loot and events. The game uses a custom arcade drivetrain, impulses, height-field contact and spatially indexed obstacles. Rapier runs the optional local debris physics on High and above.
+The React and Vite client uses Zustand, Tailwind, Three.js, React Three Fiber and Drei. It builds the environment and all eight vehicles from geometry and materials in client/src/game. The procedural model families share parts. Terrain uses a fixed seed and a two-kilometer square play area. Match seeds vary teams' starting positions, loot and events. The client and server share a 30 Hz handling model. Four wheel contacts sample terrain for spring travel. Damping, weight transfer, tire slip, surface grip, drift, airborne control, impact impulses and crash damage feed the simulation. Snapshots carry suspension state for input replay. Rapier runs the optional local debris physics on High and above.
 
 The Node, Express and Socket.IO process in server/src owns all live matches. shared contains driving, combat, AI, map generation and protocol validation. The server simulates at 30 Hz, normally emitting 15 snapshots per second. Inputs include a sequence number and controls. Clients predict local movement, replay unacknowledged controls and smooth rendered positions and angles. Distant rivals are omitted from positional data outside a relevance radius. A stricter HUD radius controls map detection. The server resolves ammunition, collision, projectiles, pickups, zones and winners. All rooms are held in a single process. Scaling past one replica requires room routing and shared session infrastructure.
 
-The renderer uses geometry batches, instanced environmental sectors, adaptive pixel ratio and detail reduction. Low and Medium reduce geometry and skip planar reflection, shadow maps, Rapier fragments and cinematic passes. High adds a planar garage reflection, dynamic sunlight shadows, HDR post-processing on compatible devices, bloom, a vignette and a speed-dependent radial blur option. Ultra increases shadow and reflection resolution and antialiasing. Cinematic lifts the resolution ceiling and increases terrain, vegetation and particle density. If the browser lacks the float render-target extension the renderer skips the HDR pass. Use a WebGL 2 browser with hardware acceleration. Sound starts after interaction and uses synthesized engine, weather, weapon and impact cues.
+WebGL 2 and hardware acceleration are recommended. Low and Medium use simpler geometry and lighting. High adds the reflective garage floor, sunlight shadows, a generated night HDR environment and depth-based camera blur. Ultra and Cinematic add cascaded shadows, moving vehicle blur, periodic vehicle reflections, ray-marched smoke, light shafts, heat distortion and road parallax. BC1 gravel uses a single-channel fallback when unsupported. Float render targets are required for the HDR effects. The adaptive setting lowers internal resolution under load and can disable shadows and post effects for the current match. Disable it to benchmark fixed resolution within the preset's pixel limit.
+
+Sound begins after a user gesture. The original Web Audio score *Cold Ignition* changes with the match, combat and results. Motor synthesis uses vehicle-specific harmonics, gear changes and spatial cues for nearby cars. Music, engine and effects have separate sliders.
 
 ## Privacy and operation
 
@@ -70,7 +77,7 @@ No deployment credentials are stored here. The source must be accessible to the 
 2. Review [Render Free limits](https://render.com/docs/free) and [WebSocket support](https://render.com/docs/websocket). Use a free workspace without a payment method or billable resources. Render grants 750 shared free instance hours per workspace per month. An idle service can sleep after 15 minutes without incoming HTTP or WebSocket traffic. Outbound bandwidth and build minutes have separate limits. With no payment method, exceeding limits can suspend service or block builds. Confirm the dashboard shows a zero-cost plan before creating resources. Free hosting cannot guarantee continuous availability.
 3. On Render create a Blueprint from render.yaml. Alternatively choose a free Node web service, install with `npm ci --omit=dev --workspace server`, start with `npm start`, and set the health path to /health. Set NODE_ENV to production and CLIENT_ORIGIN to the exact Vercel origin without a trailing slash. Render supplies PORT. Visit the backend /health over HTTPS.
 4. On Vercel set VITE_SERVER_URL to the backend HTTPS origin. The root vercel.json runs npm ci and npm run build and serves client/dist. Redeploy after changing the environment variable. If the final domain differs, update CLIENT_ORIGIN on Render. The Socket.IO service must stay on the Node host.
-5. Check the public lobby in two fresh browsers, confirm unique callsigns and Online status, then join a private Duo room, move, fire, place a shared waypoint and complete a match. Repeat with the backend offline and test cached practice. Publish the URLs to judges only after verification.
+5. Check the public lobby in two fresh browsers, confirm unique callsigns and Online status, then join a private Duo room, move, fire, place a shared waypoint and complete a match. Repeat with the backend offline and test cached practice. Run `node tests/live.js FRONTEND_ORIGIN BACKEND_ORIGIN` with the two HTTPS origins to verify fresh guest sessions, WebSockets and a private Duo waypoint. Publish the URLs to judges only after verification.
 
 ## Troubleshooting
 
@@ -78,7 +85,7 @@ No deployment credentials are stored here. The source must be accessible to the 
 - **Blank or slow scene** — Check WebGL 2 and hardware acceleration, then reduce quality. Browser context restoration reloads the app. Close extra game tabs on slower GPUs.
 - **Old build** — Close all tabs for this origin so a waiting service worker can activate. If necessary clear site storage and reopen online.
 - **Ports already in use** — Reuse the existing dev process or stop your own previous process. Changing the client port also requires an allowed origin on the backend.
-- **Missing sound** — Click or tap in the tab and check independent engine and effects levels.
+- **Missing sound** — Click or tap in the tab and check independent music, engine and effects levels.
 
 See [QA and remaining work](QA.md) for measured results, limitations and unverified features.
 

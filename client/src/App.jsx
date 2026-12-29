@@ -157,7 +157,7 @@ function VehiclePicker() {
           <ChevronLeft />
         </button>
         <button className="vehicleName" onClick={() => set({ page: "garage" })}>
-          <strong>{cars[car].name}</strong>
+          <strong key={car}>{cars[car].name}</strong>
           <small>{cars[car].role}</small>
         </button>
         <button aria-label="Next vehicle" onClick={() => choose(1)}>
@@ -178,13 +178,17 @@ function VehiclePicker() {
   );
 }
 function Lobby() {
+  const mode = useUI((s) => s.mode);
   return (
     <section className="playmenu">
       <Title />
       <div className="modes">
         <div className="overline">
           SELECT MODE <span />
-          <b>16 DRIVERS</b>
+          <b>
+            {16 / modes[mode]}{" "}
+            {mode === "Solo" ? "DRIVERS" : "TEAMS OF " + modes[mode]}
+          </b>
         </div>
         <Modes />
       </div>
@@ -238,6 +242,20 @@ function Garage() {
         <Target />
         {guns[c.gun][0]} <Hexagon />
         {c.skill}
+      </div>
+      <div className="skilltext">
+        {
+          [
+            "Bypass the boost tank for 7 seconds.",
+            "Absorb incoming fire for 5 seconds.",
+            "Restore up to 55 hull points instantly.",
+            "Send a damage pulse through enemies within 65 m.",
+            "Block incoming fire for 7 seconds.",
+            "Nearly double the rate of fire for 7 seconds.",
+            "Refill boost and restore up to 55 hull points.",
+            "Disable enemy weapons within 65 m for 5 seconds.",
+          ][car]
+        }
       </div>
       <div className="swatches">
         {paints.map((p, i) => (
@@ -408,6 +426,7 @@ function Options() {
       {range("Aim sensitivity", "sens", 0.4, 2, 0.1)}
       {range("Engine", "engine", 0, 100)}
       {range("Effects", "fx", 0, 100)}
+      {range("Music", "music", 0, 100)}
       <label>
         Controller fire
         <select
@@ -421,6 +440,7 @@ function Options() {
       <div className="checks">
         {Object.entries({
           shake: "Camera shake",
+          adaptive: "Adaptive resolution",
           blur: "Speed blur • High+",
           fps: "Show FPS",
           left: "Swap touch sides",
@@ -578,6 +598,9 @@ function Queue() {
   return (
     <div className="overlay">
       <div className="dialog queue">
+        <div className="scanner">
+          <Radio />
+        </div>
         <small>
           {status} · {r?.mode}
         </small>
@@ -590,6 +613,14 @@ function Queue() {
         </h2>
         {r && (
           <>
+            <div className="seats">
+              {Array.from({ length: 16 }, (_, i) => (
+                <i
+                  key={i}
+                  className={r.members[i]?.connected ? "occupied" : ""}
+                />
+              ))}
+            </div>
             <p>
               {r.members.length} / 16 human drivers · Open slots fill with AI
             </p>

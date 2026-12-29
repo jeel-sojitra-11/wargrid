@@ -7,14 +7,18 @@ import { ground, cameraStep } from "../core/view";
 import { kit, batch, metal, vehicle, dispose } from "../vehicles/model";
 import { shade, glow } from "./hangar";
 import { atmosphere } from "./sky";
+import { canopy, factory, shadowRig } from "./detail";
+import { needles } from "./materials";
+import { plume } from "./smoke";
+import { ridges, roadside, tracks } from "./valley";
 const lootColors = [
   0x68ff82, 0xffcb65, 0xffffff, 0x8aaaff, 0xff6722, 0xff51a0, 0x40ffff,
   0xcc7aff,
 ];
 const pi = Math.PI;
-export function arena(q) {
+export function arena(q, gl) {
   const root = new T.Group(),
-    terrain = ground(q),
+    terrain = ground(q, gl.extensions.has("WEBGL_compressed_texture_s3tc")),
     rand = random(184),
     v = new T.Object3D(),
     map = new Map(),
@@ -72,6 +76,7 @@ export function arena(q) {
         draw("box", x + i, y + 1.7, z, 0.18, h, d + 0.2, 0x42484a);
     } else {
       const c = rand() < 0.5 ? 0x918981 : 0xc4bca8;
+      factory(draw, x, y, z, w, d, h);
       draw("box", x, y + h / 2 - 1, z, w, h + 2, d, c);
       draw("box", x, y + h, z, w + 0.8, 0.66, d + 0.8, 0x3a454b);
       draw("box", x - 2, y + h + 1, z, 5, 2, 6, 0x676660);
@@ -95,19 +100,9 @@ export function arena(q) {
       }
     }
   }
-  for (let i = 0; i < 120; i++) {
-    const a = rand() * 6.28;
-    draw(
-      "stone",
-      Math.sin(a) * 1270,
-      16,
-      Math.cos(a) * 1270,
-      480,
-      130 + rand() * 391,
-      480,
-      0x8e8077,
-    );
-  }
+  root.add(ridges());
+  const spin = roadside(root),
+    skid = tracks(root);
   // Highway markers, roadside scrub and clusters of scree.
   for (let n = -960; n <= 960; n += 320)
     for (let j = -995; j < 1000; j += 48) {
@@ -144,14 +139,18 @@ export function arena(q) {
   }
   const landMat = metal(0xffffff, 0.055, 0.88),
     chunks = [];
-  const crateIndex = new Map();
+  const crateIndex = new Map(),
+    leaves = needles(),
+    boughs = canopy();
   groups.forEach(({ type, items }) => {
     const g =
       type === "tree"
         ? new T.ConeGeometry(0.5, 1, q < 2 ? 7 : 11, q < 2 ? 1 : 3)
-        : type === "stone"
-          ? new T.DodecahedronGeometry(0.55)
-          : new T.BoxGeometry();
+        : type === "pipe"
+          ? new T.CylinderGeometry(0.45, 0.5, 1, 12)
+          : type === "stone"
+            ? new T.DodecahedronGeometry(0.55)
+            : new T.BoxGeometry();
     if (type === "tree") {
       const a = g.attributes.position;
       for (let i = 0; i < a.count; i++) {
@@ -165,7 +164,13 @@ export function arena(q) {
       }
       g.computeVertexNormals();
     }
-    const m = new T.InstancedMesh(g, landMat, items.length);
+    const m = new T.InstancedMesh(
+      g,
+      type === "tree" ? leaves : landMat,
+      items.length,
+    );
+    m.userData.kind = type;
+    if (type === "tree") m.userData.low = g;
     items.forEach(({ x, y, z, w, h, d, col, id }, i) => {
       v.position.set(x, y, z);
       v.scale.set(w, h, d);
@@ -268,6 +273,13 @@ export function arena(q) {
     m.setMatrixAt(m.count++, v.matrix);
   }
   const lamp = new T.PointLight(0xff7422, 0, 29);
+  if (q >= 3) {
+    smoke.setColorAt(0, new T.Color(0xffffff));
+    smoke.material.dispose();
+    smoke.material = plume();
+  }
+  const head = new T.SpotLight(0xd3e7ff, 0, 85, 0.49, 0.55, 1.5);
+  root.add(head, head.target);
   root.add(lamp);
   const convoy = vehicle(3, 3, true, false);
   root.add(convoy);
@@ -289,11 +301,24 @@ export function arena(q) {
   );
   root.add(rain);
   const dust = [];
+  let shadows;
+  const probe =
+    q >= 3
+      ? new T.WebGLCubeRenderTarget(128, {
+          generateMipmaps: true,
+          minFilter: T.LinearMipmapLinearFilter,
+          type: T.HalfFloatType,
+        })
+      : null;
+  const reflection = probe ? new T.CubeCamera(0.2, 130, probe) : null;
+  let probeTime = -10;
   function frame(camera, s, delta, time, sun) {
     const { me, cam, settings, aiming } = ui(),
       p = focus(s, me),
       spectating = p.id !== me;
     const all = [loot, rays, shots, sparks, smoke];
+    spin(delta);
+    skid(p);
     all.forEach((m) => (m.count = 0));
     const stormy = s.event === 2 || Math.floor(s.tick / 1800) % 4 === 2;
     sky.position.copy(camera.position);
@@ -301,10 +326,33 @@ export function arena(q) {
       s.event === 1 ? 0.09 : 0.68 + 0.32 * Math.cos(s.tick / 810);
     sky.material.uniforms.rain.value = stormy ? 1 : 0;
     sky.material.uniforms.time.value = time;
-    for (const m of chunks)
+    for (const m of chunks) {
+      const d = m.boundingSphere.distanceToPoint(camera.position);
       m.visible =
-        m.boundingSphere.distanceToPoint(camera.position) <
-        [340, 440, 615, 715, 880][q];
+        d <
+        (m.userData.kind === "building"
+          ? 140 + q * 48
+          : [340, 440, 615, 715, 880][q]);
+      if (m.userData.low)
+        m.geometry = d < 80 + q * 24 && q > 0 ? boughs : m.userData.low;
+    }
+    leaves.userData.clock.value = time;
+    terrain.userData.rain.value = Number(stormy);
+    if (smoke.material.uniforms) smoke.material.uniforms.clock.value = time;
+    head.intensity =
+      s.event === 1 || stormy || sky.material.uniforms.day.value < 0.55
+        ? 440
+        : 0;
+    head.position.set(
+      p.x + Math.sin(p.yaw) * 2,
+      p.y + 1.4,
+      p.z - Math.cos(p.yaw) * 2,
+    );
+    head.target.position.set(
+      p.x + Math.sin(p.yaw) * 27,
+      p.y - 0.25,
+      p.z - Math.cos(p.yaw) * 27,
+    );
     rain.visible = stormy;
     rain.position.set(p.x, p.y + 25 - ((time * 26) % 35), p.z);
     terrain.userData.time.value = time;
@@ -414,18 +462,73 @@ export function arena(q) {
         );
         obj.add(bubble);
         obj.userData.bubble = bubble;
+        obj.traverse((m) => {
+          if (m.isMesh && !m.material.transparent) m.layers.enable(2);
+        });
+        shadows?.bind(obj);
       }
       obj.visible = !(a === p && cam === 1);
       const data = obj.userData;
       data.bubble.visible = a.shield > 0;
-      data.body.visible = !!a.hp;
+      data.red.color.set(a.pitch > 0.031 ? 0xffe046 : 0xff2609);
+      data.body.rotation.z += (-(a.roll || 0) - data.body.rotation.z) * k;
+      data.body.position.y += ((a.heave || 0) - data.body.position.y) * k;
       data.wheels.forEach((m) => {
-        m.visible = !!a.hp;
-        m.rotation.x += (a.speed * delta) / data.r;
+        m.rotation.order = "YXZ";
+        const front = m.position.z > 0,
+          side = m.position.x < 0 ? 1 : 0;
+        m.rotation.y = front && a.car !== 4 ? -(a.steer || 0) * 0.39 : 0;
+        m.rotation.x +=
+          ((a.spin || 0) * delta * (a.drift && !front ? 0.1 : 1)) / data.r;
+        const stroke = a.travel?.[(front ? 0 : 2) + side] ?? 0;
+        const travel = a.airborne
+          ? -0.16
+          : stroke +
+            (a.heave || 0) -
+            (a.roll || 0) * m.position.x -
+            (a.pitch || 0) * m.position.z;
+        m.position.y +=
+          (data.r + clamp(travel, -0.18, 0.19) - m.position.y) * k;
       });
       if (!a.hp) {
-        if (dist(a, p) < 100)
-          put(smoke, a.x, a.y + 2, a.z, 1.6, 2.2, 1.5, 0x342f2c);
+        if (!data.wreck) {
+          data.wreck = time;
+          obj.position.set(a.x, a.y - 0.25, a.z);
+          data.paint.color.set(0x212021);
+          data.red.color.set(0x240805);
+          data.led.emissive.set(0);
+          data.body.rotation.z = 0.21;
+        }
+        const age = time - data.wreck;
+        data.body.rotation.z = 0.21;
+        data.turret.rotation.z = Math.min(age * 5, 1.12);
+        data.turret.position.y = Math.max(0.72, 1.4 + 4 * age - 6 * age * age);
+        if (dist(a, p) < 110 && age < 19) {
+          for (let i = 0; i < 6; i++) {
+            const f = (time * 0.51 + i / 6) % 1;
+            put(
+              smoke,
+              a.x + f * 1.8,
+              a.y + 1 + f * 6,
+              a.z + Math.sin(f * 9) * 0.36,
+              1 + f,
+              1.5,
+              1 + f,
+              0x272829,
+            );
+          }
+          if (age < 9)
+            put(
+              sparks,
+              a.x,
+              a.y + 1.4,
+              a.z,
+              1.08,
+              1 + Math.sin(time * 19) * 0.47,
+              0.84,
+              0xff7922,
+            );
+        }
         continue;
       }
       obj.position.lerp(v.position.set(a.x, a.y + 0.063, a.z), k);
@@ -441,17 +544,6 @@ export function arena(q) {
       data.turret.rotation.x = Math.min(0.111, a.fire * 0.62);
       if (a.hp < cars[a.car].hp * 0.32)
         data.paint.color.lerp(new T.Color(0x372d26), 0.024);
-      if (q >= 2)
-        for (const wheel of data.wheels) {
-          const { x, z } = wheel.position,
-            wx = a.x - x * Math.cos(a.yaw) + z * Math.sin(a.yaw),
-            wz = a.z - x * Math.sin(a.yaw) - z * Math.cos(a.yaw);
-          const ride =
-            height(wx, wz) - a.y - slopeX * (wx - a.x) - slopeZ * (wz - a.z);
-          wheel.position.y +=
-            clamp(delta * cars[a.car].spring, 0, 1) *
-            (data.r + clamp(ride, -0.16, 0.14) - wheel.position.y);
-        }
       if (
         dist(a, p) < 110 &&
         dust.length < 320 &&
@@ -512,12 +604,51 @@ export function arena(q) {
     sun.position.set(p.x + 48, 76, p.z + 35);
     sun.target.position.set(p.x, p.y, p.z);
     sun.target.updateMatrixWorld();
+    const scene = root.parent;
+    if (q >= 3 && scene) {
+      if (!shadows) {
+        sun.visible = false;
+        shadows = shadowRig(scene, camera, q);
+        shadows.bind(root);
+      }
+      shadows.update(
+        2.75 * sky.material.uniforms.day.value,
+        gl.shadowMap.enabled,
+      );
+      const hero = map.get(p.id);
+      if (
+        hero &&
+        time - probeTime > 0.8 &&
+        gl.shadowMap.enabled &&
+        gl.extensions.has("EXT_color_buffer_float")
+      ) {
+        probeTime = time;
+        const visible = hero.visible,
+          shadow = gl.shadowMap.autoUpdate;
+        hero.visible = false;
+        gl.shadowMap.autoUpdate = false;
+        reflection.position.copy(hero.position);
+        reflection.position.y += 1.8;
+        reflection.update(gl, scene);
+        gl.shadowMap.autoUpdate = shadow;
+        hero.visible = visible;
+        for (const mat of [hero.userData.paint, hero.userData.glass])
+          if (!mat.envMap) {
+            mat.envMap = probe.texture;
+            mat.needsUpdate = true;
+          }
+      }
+    } else sun.visible = true;
   }
   return {
     root,
     frame,
     dispose() {
       closed = true;
+      shadows?.dispose();
+      probe?.dispose();
+      boughs.dispose();
+      for (const m of chunks) m.userData.low?.dispose();
       fragments?.dispose();
       dispose(root);
     },

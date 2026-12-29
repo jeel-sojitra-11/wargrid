@@ -1,3 +1,4 @@
+import { cinematic, motionPass } from "../environment/motion";
 import React, { useMemo, useEffect, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Sparkles } from "@react-three/drei";
@@ -8,6 +9,7 @@ import { game, ui, set, useUI } from "../../stores/session";
 import { vehicle, dispose } from "../vehicles/model";
 import { hangar, glow } from "../environment/hangar";
 import { arena } from "../environment/arena";
+import { nightProbe } from "../environment/materials";
 import { audio } from "../audio/sound";
 import { focus } from "../../../../shared/protocol";
 function Studio({ settings }) {
@@ -95,8 +97,8 @@ function Studio({ settings }) {
   );
 }
 function Match({ settings, sun }) {
-  const field = useMemo(() => arena(settings.quality), [settings.quality]);
-  const { camera } = useThree();
+  const { camera, gl } = useThree();
+  const field = useMemo(() => arena(settings.quality, gl), [settings.quality]);
   useEffect(() => {
     camera.clearViewOffset();
     return () => field.dispose();
@@ -129,6 +131,14 @@ function Render({ match, settings }) {
     pmrem.dispose();
     return rt;
   }, [gl]);
+  const nightMap = useMemo(
+    () =>
+      q >= 2 && gl.extensions.has("EXT_color_buffer_float")
+        ? nightProbe(gl)
+        : null,
+    [q >= 2, gl],
+  );
+  useEffect(() => () => nightMap?.dispose(), [nightMap]);
   useEffect(() => {
     scene.environment = env.texture;
     return () => env.dispose();
@@ -138,42 +148,33 @@ function Render({ match, settings }) {
       type: T.HalfFloatType,
       samples: q >= 3 ? 2 : 0,
     });
+    tex.depthTexture = new T.DepthTexture(1, 1);
+    const motion = motionPass();
     const material = new T.ShaderMaterial({
+      defines: q >= 3 ? { SHAFTS: 1 } : {},
       uniforms: {
+        ...motion.uniforms,
+        zBuffer: { value: tex.depthTexture },
+        objects: { value: false },
+        sunSpot: { value: new T.Vector3() },
+        heatSpot: { value: new T.Vector3() },
+        shutter: { value: 0 },
+        time: { value: 0 },
+        haze: { value: 0 },
         frame: { value: tex.texture },
         speed: { value: 0 },
         vignette: { value: 0 },
       },
       vertexShader:
         "varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}",
-      fragmentShader: `
- varying vec2 st;
- uniform sampler2D frame;
- uniform float speed;
- uniform float vignette;
- void main(){
- vec2 offset=st-.5;
- vec3 c=texture2D(frame,st).rgb;
- if(speed>.0001)for(int i=1;i<6;i++)c=mix(c,texture2D(frame,st-offset*speed*float(i)).rgb,.19);
- vec3 bloom=vec3(0.);
- for(int i=0;i<8;i++){
- float a=float(i)*.785398;
- vec2 stepUV=vec2(cos(a),sin(a))*.004;
- bloom+=max(vec3(0.),texture2D(frame,st+stepUV).rgb-1.);
- bloom+=max(vec3(0.),texture2D(frame,st+stepUV*2.9).rgb-1.);
- }
- c+=bloom*.018;
- c*=1.08-dot(offset,offset)*vignette;
- gl_FragColor=vec4(c,1.);
- #include <tonemapping_fragment>
- #include <colorspace_fragment>
- }`,
+      fragmentShader: cinematic,
     });
     const quad = new FullScreenQuad(material);
-    return { tex, material, quad };
+    return { tex, material, quad, motion };
   }, [q]);
   useEffect(
     () => () => {
+      post.motion.dispose();
       post.tex.dispose();
       post.material.dispose();
       post.quad.dispose();
@@ -187,6 +188,9 @@ function Render({ match, settings }) {
       [720, 900, 1080, 1440, 2160][q] / innerHeight,
     );
     perf.current = {
+      max: Math.max(0.6, target),
+      warmup: true,
+      stable: 0,
       dpr: Math.max(0.6, target),
       start: performance.now(),
       frames: 0,
@@ -194,7 +198,7 @@ function Render({ match, settings }) {
     };
     setDpr(perf.current.dpr);
     gl.shadowMap.enabled = match && q >= 2;
-  }, [q, match]);
+  }, [q, match, settings.adaptive]);
   useEffect(() => {
     const restore = () => location.reload();
     gl.domElement.addEventListener("webglcontextrestored", restore);
@@ -206,6 +210,8 @@ function Render({ match, settings }) {
     const night = s?.event === 1,
       storm = s?.event === 2 || (s && Math.floor(s.tick / 1800) % 4 === 2);
     const day = night ? 0.09 : s ? 0.68 + 0.32 * Math.cos(s.tick / 810) : 1;
+    scene.environment = day < 0.55 && nightMap ? nightMap.texture : env.texture;
+    if (!match) sun.current.visible = true;
     const sky = scene.background;
     sky
       .set(!match ? 0x22303b : night ? 0x14243c : storm ? 0x687f8c : 0x9dc8e1)
@@ -220,19 +226,43 @@ function Render({ match, settings }) {
       : 0.041;
     sun.current.intensity = match ? day * 2.75 : 1.16;
     hemi.current.intensity = match ? day * 1.3 : 0.93;
-    scene.environmentIntensity = match ? day * 0.48 : 1.26;
+    scene.environmentIntensity = match
+      ? day < 0.55 && nightMap
+        ? 1.25
+        : day * 0.48
+      : 1.26;
     gl.toneMappingExposure = match ? 1.02 : 0.99;
     const f = perf.current;
     f.frames++;
     if (performance.now() - f.start > 1800) {
       game.fps = Math.round((f.frames * 1000) / (performance.now() - f.start));
-      if (!document.hidden && game.fps < 27 && f.dpr > 0.56) {
+      if (
+        settings.adaptive &&
+        !f.warmup &&
+        !document.hidden &&
+        game.fps < 27 &&
+        f.dpr > 0.56
+      ) {
         f.dpr = Math.max(0.55, f.dpr * (game.fps < 16 ? 0.67 : 0.85));
         setDpr(f.dpr);
       }
-      if (!document.hidden && game.fps < 20 && match && f.dpr < 0.75) {
+      if (
+        settings.adaptive &&
+        !f.warmup &&
+        !document.hidden &&
+        game.fps < 20 &&
+        match &&
+        f.dpr < 0.75
+      ) {
         f.reduced = true;
         gl.shadowMap.enabled = false;
+      }
+      f.warmup = false;
+      f.stable = game.fps >= 53 && !document.hidden ? f.stable + 1 : 0;
+      if (settings.adaptive && f.stable >= 2 && f.dpr < f.max) {
+        f.dpr = Math.min(f.max, f.dpr + 0.075);
+        setDpr(f.dpr);
+        f.stable = 0;
       }
       f.start = performance.now();
       f.frames = 0;
@@ -249,10 +279,47 @@ function Render({ match, settings }) {
           ? Math.max(0, Math.abs(s.players[ui().me]?.speed || 0) - 29) * 0.00018
           : 0;
       material.uniforms.vignette.value = match ? 0.56 : 1.27;
+      const u = material.uniforms;
+      u.time.value = clock.elapsedTime;
+      u.objects.value = !!(q >= 3 && s && settings.blur);
+      u.shutter.value =
+        s && settings.blur ? Math.min(0.49, 0.008 / Math.max(0.005, dt)) : 0;
+      u.haze.value = s && !storm && q >= 3 ? day : 0;
+      const sunUV = u.sunSpot.value
+        .set(0.51, 0.31, -0.69)
+        .multiplyScalar(800)
+        .add(camera.position)
+        .project(camera);
+      sunUV.set(
+        sunUV.x * 0.5 + 0.5,
+        sunUV.y * 0.5 + 0.5,
+        s && sunUV.z < 1 && Math.abs(sunUV.x) < 1.6 && Math.abs(sunUV.y) < 1.6
+          ? day
+          : 0,
+      );
+      const heat = u.heatSpot.value.set(0, 0, 0);
+      const blast = s?.fx.find((e) => e.type === "blast");
+      if (blast) {
+        heat.set(blast.x, blast.y + 2, blast.z).project(camera);
+        heat.set(
+          heat.x * 0.5 + 0.5,
+          heat.y * 0.5 + 0.5,
+          heat.z < 1 ? Math.max(0, 1 - (s.tick - blast.tick) / 32) : 0,
+        );
+      }
+      post.motion.render(
+        gl,
+        scene,
+        camera,
+        tex.width,
+        tex.height,
+        u.objects.value,
+      );
       gl.setRenderTarget(tex);
       gl.render(scene, camera);
       gl.setRenderTarget(null);
       quad.render(gl);
+      post.motion.complete();
     } else gl.render(scene, camera);
     if (ui().loading) set({ loading: false });
   }, 1);

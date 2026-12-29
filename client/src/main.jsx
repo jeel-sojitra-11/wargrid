@@ -8,6 +8,7 @@ import "@fontsource/rajdhani/latin-600.css";
 import "@fontsource/rajdhani/latin-700.css";
 import "./styles/game.css";
 import "./styles/hud.css";
+import "./styles/finish.css";
 import App from "./App";
 import { controls } from "./stores/session";
 const root = createRoot(document.getElementById("root"));

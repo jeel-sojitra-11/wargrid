@@ -1,7 +1,8 @@
 import * as T from "three";
 import { height, props, road, water } from "../../../../shared/world.js";
 import { angle, clamp } from "../../../../shared/config.js";
-export function ground(q) {
+import { gravel } from "../environment/materials";
+export function ground(q, compressed) {
   const segments = [174, 236, 320, 400, 480][q];
   const g = new T.PlaneGeometry(2048, 2048, segments, segments).rotateX(
     -Math.PI / 2,
@@ -21,7 +22,7 @@ export function ground(q) {
         .multiplyScalar(
           0.84 +
             0.25 * Math.sin(x * 0.042) * Math.cos(z * 0.055) +
-            Math.random() * 0.17,
+            0.08 * Math.sin(x * 0.181 - z * 0.292),
         )
         .toArray(),
     );
@@ -33,8 +34,14 @@ export function ground(q) {
     new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.91 }),
   );
   m.userData.time = { value: 0 };
+  m.userData.rain = { value: 0 };
+  const grit = gravel(compressed, q >= 2 ? 512 : 256);
+  m.material.addEventListener("dispose", () => grit.dispose());
+  m.material.customProgramCacheKey = () => "asphalt" + q;
   m.material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = m.userData.time;
+    shader.uniforms.grit = { value: grit };
+    shader.uniforms.rain = m.userData.rain;
     shader.vertexShader =
       "varying vec3 vLand;\n" +
       shader.vertexShader.replace(
@@ -42,28 +49,69 @@ export function ground(q) {
         "#include <begin_vertex>\n vLand=position;",
       );
     shader.fragmentShader =
-      "varying vec3 vLand; uniform float uTime;\n" +
-      shader.fragmentShader.replace(
-        "#include <color_fragment>",
-        `
+      "varying vec3 vLand; uniform float uTime,rain; uniform sampler2D grit;\n" +
+      shader.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          `
  #include <color_fragment>
  vec2 p=vLand.xz;
  vec2 lane=abs(mod(p+160.,320.)-160.);
  float d=min(lane.x,lane.y);
- float grain=fract(sin(dot(floor(p*10.),vec2(18.317,49.19)))*5342.);
+ vec2 dirtUV=p*.22;
+ vec3 sight=normalize(cameraPosition-vLand);
+ float rangeToEye=length(cameraPosition-vLand);
+ ${
+   q >= 3
+     ? `if(rangeToEye<39.&&sight.y>.04){
+ vec2 stepUV=sight.xz*.00058/max(sight.y,.23);
+ float depth=0.;
+ for(int i=0;i<10;i++){
+ if(depth>=1.-textureLod(grit,dirtUV,0.).r)break;
+ dirtUV-=stepUV;depth+=.1;
+ }
+ }`
+     : ""
+ }
+ float grain=texture2D(grit,dirtUV).r;
+ float macro=texture2D(grit,p*.028).r;
+ bool stream=abs(p.x+475.-32.*sin(p.y/135.))<26.&&d>=10.;
+ vec2 waves=vec2(sin(p.x*2.4+p.y+uTime*3.),cos(p.y*4.+p.x*.5-uTime*1.7));
+ float ripple=sin(length(fract(p*.75)-.5)*44.-uTime*9.)*rain;
  if(d<10.){
- diffuseColor.rgb=vec3(.092,.097,.1)*(.84+grain*.25);
- if(d>8.6&&d<8.88)diffuseColor.rgb=vec3(.72,.71,.56);
- if(d<.16&&mod(p.x+p.y+.5,8.)<4.)diffuseColor.rgb=vec3(.97,.61,.1);
- }else if(abs(p.x+475.-32.*sin(p.y/135.))<26.){
- diffuseColor.rgb=vec3(.04,.27,.36)+.045*sin(p.y*4.+sin(p.x*2.)+uTime*3.)+.04*grain;
+ float wheelRuts=exp(-pow(abs(abs(d-4.45)-1.25)*1.6,2.));
+ float seam=step(.978,fract((p.x+p.y+macro*.48)*.055));
+ diffuseColor.rgb=vec3(.071,.075,.081)*(.61+grain*.43+macro*.42-.23*wheelRuts-.31*seam);
+ if(d>8.55&&d<8.82)diffuseColor.rgb=vec3(.72,.71,.56);
+ if(d<.28&&d>.09)diffuseColor.rgb=vec3(.97,.61,.1);
+ if(abs(d-4.5)<.1&&mod(p.x+p.y+.5,9.)<3.)diffuseColor.rgb=vec3(.75);
+ if(d>9.1)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.24,.18,.11),smoothstep(9.1,10.,d+grain*.6));
+ diffuseColor.rgb*=.72+.55*grain-.25*rain;
+ }else if(stream){
+ diffuseColor.rgb=vec3(.018,.123,.166)+.016*(waves.x+waves.y+ripple)+.05*grain;
  }else{
  float detail=sin(p.x*2.2+sin(p.y*1.6))*cos(p.y*1.9+sin(p.x*3.27));
  float variation=sin(p.x*.42+sin(p.y*.58))*sin(p.y*.22+sin(p.x*.06));
- diffuseColor.rgb*=.83+grain*.31+.08*detail+.22*variation;
+ diffuseColor.rgb*=.33+grain*.65+macro*.69+.07*detail+.15*variation;
  }
  `,
-      );
+        )
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `
+ #include <roughnessmap_fragment>
+ if(stream)roughnessFactor=.115;
+ else if(d<10.)roughnessFactor=mix(.71,.14+.19*macro,rain);
+ `,
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          `
+ #include <normal_fragment_maps>
+ if(stream)normal=normalize(normal+mat3(viewMatrix)*vec3(waves.x*.09+ripple*.02,0.,waves.y*.13));
+ else if(rangeToEye<60.)normal=normalize(normal+vec3(dFdx(grain),dFdy(grain),0.)*.23);
+ `,
+        );
   };
   m.receiveShadow = true;
   return m;

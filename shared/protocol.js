@@ -44,7 +44,7 @@ export function controls(d) {
   return u;
 }
 export const fields =
-  "id hp armor kills damage hits pickups x z y yaw aim speed vx vz gun ammo fire reload heat shield boost buff cores cool emp hit source notice notify mod rank".split(
+  "id hp armor kills damage hits pickups x z y yaw aim speed vx vz gun ammo fire reload heat shield boost buff cores cool emp hit source notice notify mod rank pitch roll heave steer spin slip airborne drift vy pitchRate rollRate bounce travel".split(
     " ",
   );
 export const round = (n) =>
@@ -89,7 +89,7 @@ export function snapshot(s, id, seq) {
           0,
           p.id === id || p.team === eye.team || local(p) ? fields.length : 7,
         )
-        .map((k) => round(p[k])),
+        .map((k) => (k === "travel" ? p[k].map(round) : round(p[k]))),
     ),
     shots: s.shots
       .filter(local)
@@ -109,6 +109,18 @@ export function unpack(d, people) {
     ...d,
     broken: new Set(d.broken),
     players: d.players.map((row, i) => ({
+      pitch: 0,
+      roll: 0,
+      heave: 0,
+      pitchRate: 0,
+      rollRate: 0,
+      bounce: 0,
+      steer: 0,
+      spin: row[12],
+      slip: 0,
+      airborne: 0,
+      drift: 0,
+      travel: [0, 0, 0, 0],
       ...people[i],
       ...Object.fromEntries(row.map((v, j) => [fields[j], v])),
     })),

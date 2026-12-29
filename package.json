@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "concurrently -k \"npm start -w server\" \"npm run dev -w client\"",
     "build": "npm run build -w client",
+    "showcase": "node server/src/showcase.js",
     "start": "npm start -w server",
     "test": "node --test tests/*.test.js",
     "e2e": "node tests/browser.js"

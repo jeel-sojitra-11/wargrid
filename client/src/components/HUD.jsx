@@ -16,6 +16,8 @@ import {
   Radio,
   ShieldPlus,
   Flame,
+  Trophy,
+  Flag,
 } from "lucide-react";
 import {
   useUI,
@@ -98,10 +100,15 @@ function Touch() {
         onPointerDown={(e) => {
           game.stick = true;
           game.stickAngle = 0;
+          e.currentTarget.dataset.x = e.clientX;
           e.currentTarget.setPointerCapture(e.pointerId);
         }}
         onPointerMove={(e) => {
-          if (e.buttons) game.stickAngle += e.movementX * 0.018 * sens;
+          if (e.buttons) {
+            const previous = Number(e.currentTarget.dataset.x ?? e.clientX);
+            game.stickAngle += (e.clientX - previous) * 0.018 * sens;
+            e.currentTarget.dataset.x = e.clientX;
+          }
         }}
       />
       <div
@@ -309,6 +316,13 @@ export default function HUD() {
         />
       )}
       <div className="hull">
+        <div className="dial">
+          <i
+            style={{
+              width: Math.min(100, (Math.abs(p.speed) * 100) / c.speed) + "%",
+            }}
+          />
+        </div>
         <strong>
           {Math.round(Math.abs(p.speed) * 3.6)} <small>KM/H</small>
         </strong>
@@ -321,16 +335,16 @@ export default function HUD() {
           color={p.hp < 45 ? "#fa5032" : "#e4efe9"}
         />
         <Bar value={p.armor} max={c.armor} color="#69baff" />
-        <span>BOOST</span>
+        <span>BOOST · {Math.ceil((p.boost / c.boost) * 100)}%</span>
         <Bar value={p.boost} max={c.boost} color="#ff7725" />
       </div>
       <div className="skills">
-        <span>
-          Q ·{" "}
+        <span className={p.cool && !p.shield ? "cooling" : "ready"}>
+          <Shield size={16} />Q ·{" "}
           {p.shield ? "SHIELDED" : p.cool ? Math.ceil(p.cool) + "s" : "SHIELD"}
         </span>
-        <span>
-          E · {c.skill} ×{p.cores}
+        <span className={p.cores ? "charged" : "cooling"}>
+          <Zap size={16} />E · {c.skill} ×{p.cores}
         </span>
       </div>
       <div className="ammo">
@@ -350,15 +364,24 @@ export default function HUD() {
       {map && <MapView full />}
       {page === "result" && (
         <div className="overlay">
-          <div className="dialog result">
+          <div className={"dialog result " + (won ? "victory" : "defeat")}>
+            {won ? <Trophy /> : <Flag />}
             <small>
               {mode} · {fmt(s.tick / 30)}
             </small>
             <h2>{won ? "Victory" : s.winner === -1 ? "Draw" : "Defeat"}</h2>
-            <p>
-              {mine.kills} eliminations · {Math.round(mine.damage)} damage ·{" "}
-              {mine.pickups} pickups
-            </p>
+            <div className="podium">
+              {[
+                [mine.kills, "Eliminations"],
+                [Math.round(mine.damage), "Damage"],
+                [mine.pickups, "Pickups"],
+              ].map(([n, label]) => (
+                <div key={label}>
+                  <strong>{n}</strong>
+                  <small>{label}</small>
+                </div>
+              ))}
+            </div>
             <button
               className="primary"
               onClick={() => enter(online ? "play" : "practice")}

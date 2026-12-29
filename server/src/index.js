@@ -15,7 +15,11 @@ import {
 } from "../../shared/protocol.js";
 import { modes } from "../../shared/config.js";
 const now = Date.now;
-export function service({ wait = 8000, countdown = 3200 } = {}) {
+export function service({
+  wait = 8000,
+  countdown = 3200,
+  showcase = false,
+} = {}) {
   const prod = process.env.NODE_ENV === "production";
   const origins = (process.env.CLIENT_ORIGIN || "").split(",").filter(Boolean);
   if (
@@ -44,6 +48,13 @@ export function service({ wait = 8000, countdown = 3200 } = {}) {
     cors: { origin: (o, cb) => cb(null, allowed(o)) },
   });
   app.disable("x-powered-by");
+  if (showcase && !prod) {
+    app.use(
+      express.static(
+        fileURLToPath(new URL("../../client/dist/", import.meta.url)),
+      ),
+    );
+  }
   app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
   app.get("/health", (_, res) =>
     res.json({

@@ -1,9 +1,9 @@
 import { ui, game } from "../../stores/session";
 import { water } from "../../../../shared/world";
+import { engineBank } from "./motors";
+import { createScore } from "./score";
 let ctx,
-  motor,
-  motorGain,
-  filter,
+  motors,
   noise,
   air,
   airGain,
@@ -16,17 +16,32 @@ function activate() {
   if (!window.AudioContext) return;
   if (!ctx) {
     ctx = new AudioContext();
-    motor = ctx.createOscillator();
-    motor.type = "sawtooth";
-    motorGain = ctx.createGain();
-    motorGain.gain.value = 0;
-    filter = ctx.createBiquadFilter();
-    filter.frequency.value = 190;
-    motor.connect(filter).connect(motorGain).connect(ctx.destination);
-    motor.start();
+    motors = engineBank(ctx);
     noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const data = noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    createScore(ctx, noise, () => {
+      const { settings, page, me, panel, online } = ui(),
+        s = game.state,
+        p = s?.players[me];
+      return {
+        page,
+        volume:
+          settings.muted || document.hidden
+            ? 0
+            : (settings.music / 100) * (panel && !online ? 0.38 : 1),
+        combat: p
+          ? Math.min(
+              1,
+              0.17 +
+                Number(s.event >= 0) * 0.48 +
+                Math.abs(p.speed) * 0.008 +
+                Number(p.hit > 0) * 0.55,
+            )
+          : 0,
+        win: p && s.winner === p.team,
+      };
+    });
     const bed = ctx.createBufferSource();
     bed.buffer = noise;
     bed.loop = true;
@@ -74,16 +89,12 @@ function frame(p, s) {
     rev = performance.now() < game.rev;
   const v = rev ? 35 : Math.abs(p?.speed || 0),
     t = ctx.currentTime;
-  motor.frequency.setTargetAtTime(
-    33 + (p?.car ?? car) * 3 + v * 1.52 + (v % 14) * 2,
-    t,
-    0.072,
-  );
-  filter.frequency.setTargetAtTime(151 + v * 6, t, 0.06);
-  motorGain.gain.setTargetAtTime(
-    !muted && (rev || (p && p.hp)) ? (engine / 100) * (0.09 + v * 0.003) : 0,
-    t,
-    0.05,
+  motors(
+    p,
+    s,
+    muted || document.hidden || ui().page === "result" ? 0 : engine / 100,
+    car,
+    rev,
   );
   const spray = p && water(p.x, p.z),
     rain = s && (s.event === 2 || Math.floor(s.tick / 1800) % 4 === 2);
@@ -119,7 +130,7 @@ function frame(p, s) {
         z = e.z - p.z,
         d = Math.hypot(x, z);
       if (e.type === "loot" && d < 8) cue("loot");
-      if (e.type === "blast" || e.type === "hit") {
+      if (e.type === "blast" || e.type === "hit" || e.type === "crash") {
         const pan = (x * Math.cos(p.yaw) + z * Math.sin(p.yaw)) / (d + 1);
         fx(
           2400,
@@ -132,9 +143,24 @@ function frame(p, s) {
       }
     }
   for (const b of s.shots)
-    if (b.by === p.id && b.id > lastShot) {
+    if (b.id > lastShot) {
       lastShot = b.id;
-      cue("shot");
+      if (b.by === p.id) {
+        cue("shot");
+        if (b.gun) fx([0, 92, 760, 410][b.gun], 55, 0.41, 0.38);
+      } else {
+        const x = b.x - p.x,
+          z = b.z - p.z,
+          d = Math.hypot(x, z);
+        if (d < 100)
+          fx(
+            173,
+            46,
+            0.21,
+            0.32 / (1 + 0.09 * d),
+            (x * Math.cos(p.yaw) + z * Math.sin(p.yaw)) / (1 + d),
+          );
+      }
     }
   if (p.hits > priorHits) fx(970, 410, 0.083);
   if (p.reload > previous) fx(1500, 880, 0.32, 0.26, 0, true);

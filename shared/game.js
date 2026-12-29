@@ -12,7 +12,7 @@ import {
   shifts,
   modes,
 } from "./config.js";
-import { drive } from "./drive.js";
+import { drive, collide } from "./drive.js";
 import { think } from "./ai.js";
 import { spawn, nearby, road, height, blocked } from "./world.js";
 const names =
@@ -91,6 +91,18 @@ export function createGame({
       vx: 0,
       vz: 0,
       vy: 0,
+      pitch: 0,
+      roll: 0,
+      heave: 0,
+      pitchRate: 0,
+      rollRate: 0,
+      bounce: 0,
+      steer: 0,
+      spin: 0,
+      slip: 0,
+      airborne: 0,
+      drift: 0,
+      travel: [0, 0, 0, 0],
       hp: c.hp,
       armor: c.armor,
       boost: c.boost,
@@ -377,25 +389,18 @@ export function tick(s, inputs = []) {
     }
     p.heat = Math.max(0, p.heat - dt * 22);
     const impact = drive(p, u, s.event, s.broken);
-    if (impact > 16) damage(s, p, (impact - 16) * 0.42);
+    if (impact > 16) {
+      damage(s, p, Math.min(65, (impact - 12) ** 2 * 0.024));
+      effect(s, p, "crash");
+    }
     for (const q of s.players) {
       if (q.id >= p.id || !q.hp || !p.hp || Math.abs(q.x - p.x) > 4) continue;
-      const d = dist(p, q);
-      if (d > 0 && d < 3.9) {
-        const x = (p.x - q.x) / d,
-          z = (p.z - q.z) / d,
-          k = (3.91 - d) * 0.5;
-        p.x += x * k;
-        p.z += z * k;
-        q.x -= x * k;
-        q.z -= z * k;
-        const v = (q.vx - p.vx) * x + (q.vz - p.vz) * z;
-        if (v > 10) {
-          damage(s, p, v * 0.24 * cars[q.car].mass, q);
-          damage(s, q, v * 0.24 * cars[p.car].mass, p);
-          p.speed *= 0.37;
-          q.speed *= 0.37;
-        }
+      const v = collide(p, q);
+      if (v > 10) {
+        const energy = Math.min((v - 9) ** 2 * 0.0085, 60);
+        damage(s, p, energy * cars[q.car].mass, q);
+        damage(s, q, energy * cars[p.car].mass, p);
+        effect(s, p, "crash");
       }
     }
     if (dist(p, s.zone) > s.zone.r || s.zone.r === 0)
