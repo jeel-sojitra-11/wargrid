@@ -3,6 +3,7 @@ import { seed, block, street, distance } from "./drive";
 import { quad, flare, shadow, subGeometry } from "./mesh";
 import { coachwork } from "./coachwork";
 import { fleet, commuter, shuttle } from "./fleet";
+import { occupants } from "./driver";
 import { gull } from "./details";
 import { paint } from "./art";
 
@@ -17,7 +18,8 @@ const carGlassMat = new T.MeshPhysicalMaterial({
   roughness: 0.055,
   clearcoat: 1,
   clearcoatRoughness: 0.04,
-  envMapIntensity: 1.9,
+  envMapIntensity: 1.10,
+  transparent:true,opacity:.36,depthWrite:false,
 });
 const carMetalMat = new T.MeshStandardMaterial({
   vertexColors: true,
@@ -189,6 +191,7 @@ export function life(parent, lib) {
   );
 
   // Share the same painted body and glass materials across traffic and race opponents.
+  const passengers=occupants(parent);
   const MAX_VEH = 44;
   const lineup = [commuter, shuttle, fleet[7], fleet[1], fleet[8], fleet[10]];
   const drawVehicle = lineup.map((v) =>
@@ -380,12 +383,13 @@ export function life(parent, lib) {
       nWheel = 0,
       nProxy = 0,
       nPlate = 0;
+    passengers.begin();
     counts.fill(0);
     const allVehicles = [...w.rivals, ...w.traffic];
     for (let idx = 0; idx < allVehicles.length; idx++) {
       const a = allVehicles[idx];
       const d = distance(c, a);
-      if (d > 148 || n >= MAX_VEH || !visible(a.x, a.z)) continue;
+      if (d > 148 || n >= MAX_VEH || (!(camera.userData.rear && d<76) && !visible(a.x, a.z))) continue;
       const q = -a.yaw,
         X = Math.cos(q),
         Z = Math.sin(q);
@@ -415,6 +419,7 @@ export function life(parent, lib) {
           : colors[Math.floor(a.paint * 37) % colors.length],
       );
       const nearby = d < (economical ? 27 : 46);
+      if(d<(economical?30:49))passengers.put(a,car,racer,q,t);
       // Crisp contact shadow beneath every vehicle
       pools(n, a.x, 0.017, a.z, q, -Math.PI / 2, 5.2, null, 9.2, 1);
       // Warm wet-asphalt headlight beam pool projected ahead of every vehicle
@@ -498,6 +503,7 @@ export function life(parent, lib) {
       }
       n++;
     }
+    passengers.end();
     drawVehicle.forEach((draw, i) => draw(null, counts[i]));
     tires(null, nWheel);
     distantWheels(null, nProxy);

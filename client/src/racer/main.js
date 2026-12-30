@@ -1,4 +1,5 @@
 import { canvas, renderer, deviceReady } from "./device";
+import { region, away } from "./locations";
 import { createView } from "./stream";
 import * as T from "three/webgpu";
 import { World, step, damp, angle, clamp, street } from "./drive";
@@ -29,6 +30,7 @@ const input = {},
     graphics: [0, 1, 2][localStorage.getItem("apexdrive-graphics")] ?? 0,
   };
 const boot = document.getElementById("boot");
+if(away)document.getElementById("boot-label").textContent="Loading "+region.name;
 const track = document.getElementById("boot-track");
 const percent = document.getElementById("boot-number");
 function progress(value) {
@@ -84,7 +86,7 @@ async function init() {
     mirrorYaw = 0,
     drag = false;
   canvas.addEventListener("pointerdown", (event) => {
-    if (state.paused || state.view === 2) return;
+    if (state.paused || state.view >= 2) return;
     canvas.setPointerCapture(event.pointerId);
     parked = false;
     drag = true;
@@ -204,7 +206,8 @@ async function init() {
       c = view.car;
     if (view.rebased) needsMirror = true;
     const flash = audio.update(world.car, state, dt);
-    player.update(c, flash);
+    const inside=state.view===3;
+    player.update(c, flash,inside,dt,state.t);
     city(view, state.t, world.elapsed);
     const speed = Math.abs(c.v);
     const bp = c.boostPower || 0;
@@ -278,6 +281,9 @@ async function init() {
       102,
     );
     camera.fov = serial ? damp(camera.fov, targetFov, 10, dt) : targetFov;
+    camera.userData.rear=inside;
+    const rear=inside?player.cabin.place(camera,c,state.t):null;
+    const rearDue=inside&&(snap || serial%(state.economical?5:3)===0 ||needsMirror);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     animate(view, state.t, camera, state.economical);
@@ -301,8 +307,11 @@ async function init() {
     }
     lastOrbit = orbit;
     state.previousView = state.view;
-    if (fast) streetView.render(camera, state);
-    else lens.render(scene, camera, state.rain);
+    if (fast) streetView.render(camera, state,rearDue?rear:null);
+    else {
+      if(rearDue)player.cabin.reflect(renderer,scene);
+      lens.render(scene, camera, state.rain);
+    }
     serial++;
     hud();
     if (serial === 1) {
@@ -347,7 +356,7 @@ async function init() {
 }
 init().catch((e) => {
   console.error(e);
-  document.getElementById("boot-label").textContent = "Tokyo couldn't load";
+  document.getElementById("boot-label").textContent = (away ? region.name : "Tokyo")+" couldn't load";
   track.hidden = percent.hidden = true;
   const retry = document.getElementById("boot-retry");
   retry.hidden = false;

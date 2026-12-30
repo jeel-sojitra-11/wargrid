@@ -149,8 +149,8 @@ export function coachwork(v, simple = false) {
       y + 0.045,
     );
     return [
-      [0, h, z],
-      [w * 0.52, h - 0.006, z],
+      [0, simple && z>a+.18 && z<c ? .32 : h, z],
+      [w * 0.52, simple && z>a+.18 && z<c ? .32 : h - 0.006, z],
       [w * 0.73, h - 0.025, z],
       [w * 0.84, shoulder, z],
       [w * 0.935, shoulder - 0.019, z],
@@ -181,6 +181,11 @@ export function coachwork(v, simple = false) {
     }
   }
   panel("carbon", 0, 0.18, 0, W * 1.52, 0.112, v.length - 0.06, 0.04);
+  if(simple){
+    panel("black",0,.355,(a+c)*.5,1.37,.093,c-a);
+    panel("trim",0,belt-.045,a+.199,1.4,.176,.358);
+    panel("black",0,belt-.127,c-.04,1.34,.241,.128);
+  }
   // Roof, windscreen, rear glass and roof rails follow the same curve.
   const shoulderWidth = (z) => Math.abs(width(z)) * 0.862;
   const topWidth = W * (v.boxy ? 0.756 : v.mid ? 0.716 : 0.73);

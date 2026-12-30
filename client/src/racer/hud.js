@@ -9,6 +9,7 @@ import {
   blockSeed,
 } from "./drive";
 import "./hud.css";
+import { region, away, destinations } from "./locations";
 import { fleet, paints, selectedColor } from "./fleet";
 const lime = "#dbff39",
   paper = "#fcfdff";
@@ -182,7 +183,7 @@ export function setup(w, s, input, player, audio) {
   <header>${title}
   <button id="event"><em>${icon("flag")}</em><div><small id="type">STREET RACE</small><strong id="raceName"></strong><div id="start"><kbd>ENTER</kbd> Start race</div></div></button>
   </header>
-  <aside><div class="location">${icon("pin")}<b id="place"></b><i></i><span id="weather"></span><b id="hour"></b></div>
+  <aside><button class="location" id="locations" aria-label="Choose location">${icon("pin")}<b id="place"></b><i></i><span id="weather"></span><b id="hour"></b><span class="chev">⌄</span></button>
   <button id="pause" aria-label="Pause game">${icon("pause")}</button></aside>
   <div id="timing"></div>
   <button id="mini" aria-label="Open city map"><canvas id="radar" width="400" height="400"></canvas></button>
@@ -251,6 +252,10 @@ export function setup(w, s, input, player, audio) {
     s.paused = true;
     menu = kind;
     $("overlay").hidden = false;
+    if (kind === "locations") {
+      destinations($("panel"), `<div class="top">${title}<button id="close" aria-label="Close">${icon("close")}</button></div>`, close);
+      return;
+    }
     const result = kind === "result",
       mapMode = kind === "map",
       active = w.mode === "race" || w.mode === "grid";
@@ -259,7 +264,7 @@ export function setup(w, s, input, player, audio) {
       localStorage.getItem("nightshift-" + w.route);
     $("panel").innerHTML =
       `<div class="top">${title}<button id="close" aria-label="Close">${icon("close")}</button></div>
-  <h1>${result ? (w.rank === 1 ? "Victory" : "Race complete") : mapMode ? "Bayside map" : "Paused"}</h1>
+  <h1>${result ? (w.rank === 1 ? "Victory" : "Race complete") : mapMode ? (away ? region.name : "Bayside map") : "Paused"}</h1>
   ${result ? `<div class="record">${w.rank} / 4 &nbsp; · &nbsp; ${clock(w.elapsed)}</div>` : ""}
   ${mapMode ? '<canvas id="fullMap" width="720" height="720"></canvas>' : ""}
   <div class="row"><small>${km(w.route)}</small><button id="route" ${active ? "disabled" : ""}>${routes[w.route].name} ${active ? "" : "›"}</button></div>
@@ -272,7 +277,7 @@ export function setup(w, s, input, player, audio) {
   <div class="row"><small>WEATHER</small><button id="sky">${skies[s.weather]} ›</button></div>
   <div class="row"><small>GRAPHICS</small><button id="graphics">${["Adaptive", "Detail", "High Perf"][s.graphics]} ›</button></div>
   <div class="row"><small>AUDIO</small><button id="audio">${icon(s.sound ? "sound" : "mute")} ${s.sound ? "On" : "Off"}</button></div>
-  <div class="row"><small>CAMERA</small><button id="camera">${["Chase", "Far", "Hood"][s.view]} ›</button></div>
+  <div class="row"><small>CAMERA</small><button id="camera">${["Chase", "Far", "Hood", "Cockpit"][s.view]} ›</button></div>
   <p>WASD / Arrows &nbsp; Drive &nbsp; · &nbsp; Shift &nbsp; Nitro Boost &nbsp; · &nbsp; Space &nbsp; Drift<br>M &nbsp; Map &nbsp; · &nbsp; C &nbsp; Camera &nbsp; · &nbsp; R &nbsp; Reset &nbsp; · &nbsp; H &nbsp; Hide HUD</p>`
       : ""
   }
@@ -306,7 +311,7 @@ export function setup(w, s, input, player, audio) {
         show(kind);
       };
       $("camera").onclick = () => {
-        s.view = (s.view + 1) % 3;
+        s.view = (s.view + 1) % 4;
         show(kind);
       };
       $("audio").onclick = () => {
@@ -336,6 +341,7 @@ export function setup(w, s, input, player, audio) {
   }
   $("inspect").onclick = inspect;
   $("pause").onclick = () => show("settings");
+  $("locations").onclick = () => { if(w.mode==="roam")show("locations"); };
   $("mini").onclick = () => show("map");
   $("event").onclick = () => (w.mode === "roam" ? start() : show("map"));
   document.querySelectorAll("[data-key]").forEach((btn) => {
@@ -384,7 +390,7 @@ export function setup(w, s, input, player, audio) {
       return;
     }
     if (keymap[e.code]) setControl(e.code, keymap[e.code]);
-    if (e.code === "KeyC") s.view = (s.view + 1) % 3;
+    if (e.code === "KeyC") s.view = (s.view + 1) % 4;
     if (e.code === "Enter" && w.mode === "roam") start();
     if (e.code === "KeyR") reset();
     if (e.code === "KeyH") s.hidden = !s.hidden;
@@ -432,8 +438,10 @@ export function setup(w, s, input, player, audio) {
     if (s.inspect)
       $("inspect").textContent = models[s.model] + "  ·  Exit view  ×";
     label("raceName", routes[w.route].name);
+    $("locations").disabled = w.mode !== "roam";
     label(
       "place",
+      away ? region.name :
       Math.abs(c.x - nearestCanal(c.x)) < 80
         ? "Mirai Bay"
         : ["Shinjuku", "Harajuku", "Ueno", "Shibuya", "Ginza", "Akiba"][
@@ -448,7 +456,7 @@ export function setup(w, s, input, player, audio) {
       $("weather").dataset.sky = sky;
       $("weather").innerHTML = icon(sky);
     }
-    const minute = 18 * 60 + 42 + Math.floor(s.t / 60);
+    const minute = region.time + Math.floor(s.t / 60);
     label(
       "hour",
       String(Math.floor(minute / 60) % 24).padStart(2, "0") +

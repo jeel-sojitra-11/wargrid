@@ -16,13 +16,33 @@ import {
   dot,
   pow,
 } from "three/tsl";
-import { noise } from "./art";
+import { noise, paint } from "./art";
+import { region, away, night, panoramaPath } from "./locations";
 import { mesh, quad } from "./mesh";
 import { seed, block } from "./drive";
 
 // The centre of the break in the clouds in the panoramic sky.
 const azimuth = 0.12;
-const elevation = 0.265;
+const elevation = away ? (region.id==="como"?0.55:0.18) : 0.265;
+// The photographs span a half-turn. Fold the opposite shore at the edges,
+// aligning the surveyed waterline to zero elevation for both views.
+function lightProbe(image) {
+  const env=paint(2048,1024,(ctx,w,h)=>{
+    const offset=(0.25-region.offset/2)*w;
+    const y=h/2-(1-region.horizon)*h/3;
+    for(let i=-2;i<3;i++){
+      ctx.save();
+      ctx.translate(offset+(i+(i&1))*w/2,0);
+      if(i&1)ctx.scale(-1,1);
+      ctx.drawImage(image,0,y,w/2,h/3);
+      ctx.drawImage(image,0,0,image.width,1,0,0,w/2,y+1);
+      ctx.drawImage(image,0,image.height-1,image.width,1,0,y+h/3-1,w/2,h);
+      ctx.restore();
+    }
+  });
+  env.mapping=T.EquirectangularReflectionMapping;
+  return env;
+}
 export const sunDirection = new T.Vector3(
   Math.sin(azimuth) * Math.cos(elevation),
   Math.sin(elevation),
@@ -33,8 +53,8 @@ export async function atmosphere(scene, renderer, camera) {
   const loader = new T.TextureLoader();
   const [clouds, panorama, env, tile] = await Promise.all([
     loader.loadAsync("/racer/cloud.webp"),
-    loader.loadAsync("/racer/sunset.webp"),
-    loader.loadAsync("/racer/lighting.webp"),
+    loader.loadAsync(panoramaPath),
+    away ? null : loader.loadAsync("/racer/lighting.webp"),
     loader.loadAsync("/racer/tarmac.webp"),
   ]);
   panorama.colorSpace = T.SRGBColorSpace;
@@ -44,12 +64,15 @@ export async function atmosphere(scene, renderer, camera) {
   tile.colorSpace = T.SRGBColorSpace;
   tile.wrapS = tile.wrapT = T.RepeatWrapping;
   tile.anisotropy = 8;
+  if(away)scene.environment=lightProbe(panorama.image);
+  else {
   env.colorSpace = T.SRGBColorSpace;
   env.generateMipmaps = false;
   env.minFilter = T.LinearFilter;
   env.mapping = T.CubeUVReflectionMapping;
   env.isPMREMTexture = true;
   scene.environment = env;
+  }
   scene.fog = new T.FogExp2(0xf8a49e, 0.008);
   const sun = new T.DirectionalLight(0xffbd78, 3.5);
   sun.position.copy(sunDirection).multiplyScalar(50);
@@ -71,7 +94,11 @@ export async function atmosphere(scene, renderer, camera) {
   const longitude = atan(D.x, D.z.negate()).sub(azimuth);
   const u = longitude.div(2 * Math.PI).add(0.469);
   const v = latitude.mul(0.5).add(0.427);
-  const sunset = texture(panorama, vec2(u, v)).level(0).rgb;
+  const coords = away ? vec2(
+    float(1).sub(longitude.add(azimuth).div(2*Math.PI).add(region.offset/2).fract().mul(2).sub(1).abs()).clamp(0.001,0.999),
+    latitude.mul(3/Math.PI).add(region.horizon).clamp(0.001,0.999)
+  ) : vec2(u,v);
+  const sunset = texture(panorama, coords).level(0).rgb;
   const cloud = texture(
     clouds,
     vec2(u.add(clock.mul(0.00055)), latitude.sub(0.05).div(1.52)),
@@ -91,6 +118,7 @@ export async function atmosphere(scene, renderer, camera) {
   skyMat.colorNode = mix(haze, skyColor, smoothstep(-0.02, 0.064, D.y)).add(
     sunLight,
   );
+  if(away) skyMat.colorNode=skyColor.mul(night?0.78:1.16);
   const dome = mesh(scene, new T.SphereGeometry(740, 48, 24), skyMat);
   dome.frustumCulled = false;
   // Shade only pixels left uncovered by opaque buildings and road.
@@ -169,7 +197,7 @@ export async function atmosphere(scene, renderer, camera) {
     waterUV.clamp(0.001, 0.999),
   ).rgb;
   waterMat.colorNode = mix(
-    vec3(0.009, 0.071, 0.091),
+    away ? vec3(new T.Color(region.water)) : vec3(0.009, 0.071, 0.091),
     waterReflection,
     edge.mul(0.54).add(0.34).mul(coverage),
   );
@@ -208,7 +236,7 @@ export async function atmosphere(scene, renderer, camera) {
   roadMat.userData = { surface: 6, texture: tile };
   waterMat.userData.surface = 7;
   return {
-    panorama, clouds, dirt,
+    panorama, clouds, dirt, probe: away ? scene.environment : null,
     resize(w, h, economical) {
       const scale = economical ? 0.38 : 0.58;
       target.setSize(Math.ceil(w * scale), Math.ceil(h * scale));
@@ -221,11 +249,12 @@ export async function atmosphere(scene, renderer, camera) {
       storm.value = rainfall;
       wet.value = moisture;
       clock.value = t;
-      scene.fog.color.set(0xc1b0ac).lerp(rainFog, rainfall);
+      scene.fog.color.set(region.haze ?? 0xc1b0ac).lerp(rainFog, rainfall);
       scene.fog.density = 0.0057 + rainfall * 0.0057;
-      sun.intensity = 3.67 - 3.3 * rainfall;
+      sun.intensity = night ? 0.13 : 3.67 - 3.3 * rainfall;
       scene.environmentIntensity = 1.17 - 0.49 * rainfall;
-      fill.intensity = 1.55 - 0.57 * rainfall;
+      fill.intensity = night ? 0.52 : 1.55 - 0.57 * rainfall;
+      rim.intensity=night?0.27:0.64;
       dome.position.copy(camera.position);
       rain.visible = rainfall > 0.02;
       if (rain.visible) {

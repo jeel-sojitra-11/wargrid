@@ -1,4 +1,5 @@
 import * as T from "three/webgpu";
+import { region, away, night } from "./locations";
 import street from "./street.wgsl?raw";
 import film from "./film.wgsl?raw";
 import { environment } from "./art";
@@ -131,11 +132,16 @@ export function streetRenderer(renderer, scene, sky) {
       materials.set(key, bind(textureLayout, [view(key)]));
     return materials.get(key);
   }
-  const cityLight = environment(sky.panorama.image, 0.12);
+  const cityLight = sky.probe || environment(sky.panorama.image, 0.12);
   const maps = [sampler, view(cityLight), view(sky.dirt)];
-  const globals = buffer(176, GPUBufferUsage.UNIFORM),
-    mirrorGlobals = buffer(176, GPUBufferUsage.UNIFORM);
-  const uniform = new Float32Array(44);
+  const globals = buffer(208, GPUBufferUsage.UNIFORM),
+    mirrorGlobals = buffer(208, GPUBufferUsage.UNIFORM);
+  const uniform = new Float32Array(52);
+  uniform[44]=region.offset??0;
+  uniform[45]=region.horizon??0;
+  uniform[46]=away?1:0;
+  uniform[47]=night?1:0;
+  new T.Color(region.water??0x19505a).toArray(uniform,48);
   const drawData = new Float32Array(32 * 1024);
   const transforms = new Float32Array(20 * 32768);
   const draws = buffer(drawData.byteLength, GPUBufferUsage.STORAGE);

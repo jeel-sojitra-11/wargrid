@@ -1,3 +1,4 @@
+import { cockpit, openCabin } from "./cockpit";
 import { coachwork, alloyWheel } from "./coachwork";
 import * as T from "three/webgpu";
 import { paint, halo } from "./art";
@@ -126,18 +127,19 @@ export function cullBatches(scene, camera, economical) {
         ? 1
         : o.geometry === rod
           ? 1.5
-          : 8;
+          : o.geometry.userData.cullScale ?? 8;
     const detail = o.parent.userData.street;
+    const rear = !!camera.userData.rear;
     const prev = o.userData.previous;
     if (
       prev &&
-      prev.horizon === horizon &&
+      prev.rear===rear && prev.horizon === horizon &&
       Math.abs(prev.ox - ox) + Math.abs(prev.oz - oz) < 0.63 &&
       Math.abs(prev.yaw - dir.x) + Math.abs(prev.z - dir.z) < 0.023 &&
       Math.abs(prev.half - half) < 0.024
     )
       return;
-    o.userData.previous = { ox, oz, yaw: dir.x, z: dir.z, half, horizon };
+    o.userData.previous = { rear, ox, oz, yaw: dir.x, z: dir.z, half, horizon };
     let n = 0;
     const end =
       o.userData.used == null ? transforms.length : 16 * o.userData.used;
@@ -157,8 +159,8 @@ export function cullBatches(scene, camera, economical) {
             ) * radius;
       if (
         x * x + z * z > (horizon + r) ** 2 ||
-        Math.abs(x * dir.z - z * dir.x) * cs >
-          (x * dir.x + z * dir.z) * sn + r + 1.2
+        (!(rear && x*x+z*z < (76+r)**2) && Math.abs(x * dir.z - z * dir.x) * cs >
+          (x * dir.x + z * dir.z) * sn + r + 1.2)
       )
         continue;
       if (detail) {
@@ -289,7 +291,8 @@ export function car(parent, lib, spec, paintColor) {
   const concept = model === "aurora";
   const geometry = concept ? lib.aurora.clone() : coachwork(spec),
     materials = [];
-  let paintMat, brakeMat;
+  if(concept)openCabin(geometry);
+  let paintMat, brakeMat,glass;
   for (const [key, [first, count]] of Object.entries(geometry.userData.parts)) {
     const [metalness, roughness] = finishes[key] || [0.2, 0.4];
     const color = new T.Color().fromBufferAttribute(
@@ -313,7 +316,7 @@ export function car(parent, lib, spec, paintColor) {
               roughness: 0.05,
               clearcoat: 1,
               clearcoatRoughness: 0.04,
-              envMapIntensity: 1.9,
+              transparent:true,depthWrite:false,opacity:.30,envMapIntensity:1.18,
             })
           : key === "red" || key === "ice" || key === "gold"
             ? new T.MeshBasicMaterial({ color })
@@ -325,11 +328,13 @@ export function car(parent, lib, spec, paintColor) {
                   key === "silver" || key === "copper" ? 1.45 : 1.0,
               });
     if (key === "body") paintMat = mat;
+    if(key==="glass")glass=mat;
     if (key === "red") brakeMat = mat;
     geometry.addGroup(first, count, materials.length);
     materials.push(mat);
   }
   mesh(shell, geometry, materials);
+  const cabin=concept?cockpit(shell):null;
   const wheels = [];
   const wheelGeo = concept ? lib.turbine : alloyWheel(spec);
   const tireMat = new T.MeshStandardMaterial({
@@ -493,7 +498,10 @@ export function car(parent, lib, spec, paintColor) {
   return {
     root,
     paintMat,
-    update(c, flash = 0) {
+    cabin,
+    update(c, flash = 0,inside=false,dt=0,t=0) {
+      if(glass)glass.visible=!inside;
+      cabin?.update(c,inside,dt,t);
       root.position.set(c.x, 0, c.z);
       root.rotation.y = -c.yaw;
       shell.rotation.set(c.pitch, 0, c.roll);

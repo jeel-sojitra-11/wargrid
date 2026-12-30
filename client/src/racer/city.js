@@ -1,5 +1,7 @@
 import * as T from "three/webgpu";
 import { positionWorld, smoothstep, texture, uv, vec2 } from "three/tsl";
+import { away, night } from "./locations";
+import { seaside } from "./coasts";
 import { streamedBlocks } from "./blocks";
 import { seed, block, street, districtType, blockSeed } from "./drive";
 import {
@@ -69,7 +71,7 @@ const windows = new T.MeshStandardMaterial({
 });
 export async function loadArchitecture() {
   const [walls, shops, signs, turf, stoneTiles] = await Promise.all([
-    new T.ImageLoader().loadAsync("/racer/facades.webp"),
+    new T.ImageLoader().loadAsync(away ? "/racer/places/atlas.webp" : "/racer/facades.webp"),
     new T.TextureLoader().loadAsync("/racer/storefronts.webp"),
     new T.TextureLoader().loadAsync("/racer/signs.webp"),
     new T.TextureLoader().loadAsync("/racer/lawn.webp"),
@@ -89,7 +91,9 @@ export async function loadArchitecture() {
   ads.map = signs;
   shops.colorSpace = T.SRGBColorSpace;
   shops.anisotropy = 8;
-  windows.map = windows.emissiveMap = shops;
+  windows.map = windows.emissiveMap = away ? paint(1536,380,(ctx,w,h)=>{
+    ctx.drawImage(shops.image,0,0,shops.image.width,shops.image.height/4,0,0,w,h);
+  }) : shops;
   for (let i = 0; i < 4; i++) {
     const glass = i === 0 || i === 2;
     const wall = new T.MeshStandardNodeMaterial({
@@ -97,12 +101,15 @@ export async function loadArchitecture() {
       roughness: glass ? 0.29 : 0.76,
       envMapIntensity: glass ? 0.69 : 0.35,
     });
-    const coords = vec2(uv().x, positionWorld.y.sub(5.1).div(16.5));
+    const coords = vec2(uv().x, positionWorld.y.sub(away && i===2 ? 0.2 : 5.1).div(away ? 16 : 16.5));
     wall.userData.surface = 2;
-    wall.userData.texture = facade(walls, i);
+    wall.userData.texture = away ? paint(624,624,(ctx,w,h)=>{
+      const size=walls.width/2;
+      ctx.drawImage(walls,(i%2)*size+1,Math.floor(i/2)*size+1,size-2,size-2,0,0,w,h);
+    }) : facade(walls, i);
     const pane = texture(wall.userData.texture, coords).rgb;
     wall.colorNode = pane.mul(0.79);
-    wall.emissiveNode = pane.mul(smoothstep(0.26, 0.66, pane.g)).mul(0.74);
+    wall.emissiveNode = pane.mul(smoothstep(0.26, 0.66, pane.g)).mul(night ? 1.85 : 0.74);
     fronts[i] = wall;
   }
 }
@@ -990,6 +997,7 @@ function district(scene, lib, i, j) {
   return target;
 }
 export function metropolis(scene, lib) {
+  if(away)return seaside(scene,lib,{pavement,grass,palm,tree,fronts,windows});
   const { train, track, stream } = skyline(scene, lib);
   // Keep the GPU buffers alive at block crossings. Adjacent districts always
   // have different X/Z parity, so no two visible streets share the same slot.
