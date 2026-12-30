@@ -33,15 +33,21 @@ blender -b --factory-startup -P tools/forge.py
 blender -b --factory-startup -P tools/clouds.py
 ```
 
-The first command writes a fresh editing scene to `.qa/nightshift.blend` and the runtime mesh library to `client/public/racer/mesh.bin`. The second bakes a directional cloud density and lighting texture to `client/public/racer/cloud.png`. Edit the generators to make reproducible changes. The browser constructs the city from reusable modules, generates signage and surfaces on canvas, articulates the characters and synthesizes audio with Web Audio.
+The first command writes a fresh editing scene to `.qa/nightshift.blend` and the mesh library to `client/public/racer/mesh.bin`. The second bakes a directional cloud density and lighting texture to `client/public/racer/cloud.png`. The browser constructs the city from reusable modules, articulates the characters and synthesizes audio with Web Audio.
 
-The renderer uses PBR car materials and a planar reflection pass. Adaptive graphics reduces resolution under load. Detail keeps full resolution up to the pixel cap, and High Perf adapts resolution, reduces distant detail and refreshes moving reflections every third frame, or every fifth under heavy load. The game saves your graphics preference on this device. The handling model uses a fixed 120 Hz step, front and rear tire slip, four damped corner springs and contact circles.
+After changing the source meshes or PNGs, run `node tools/pack-racer.mjs` with FFmpeg on your path. This produces the compressed mesh pack and WebP textures. After changing the sky or procedural surfaces, start `npm run race` on port 5180, then run `node tools/bake-light.mjs` in a second terminal. This uses Edge with WebGPU to bake the lighting, signs, asphalt, lawn and paving. Both sets of generated files are included for normal play.
+
+On WebGPU, Adaptive and High Perf share a small set of shaders across the car, streets and planar reflections to speed up loading. Adaptive adjusts resolution under load. High Perf starts at 80% resolution with shorter sight lines and updates moving reflections every third or fourth frame. Detail uses the Three.js material renderer at full resolution up to the pixel cap with 4× multisampling on WebGPU. Detail and WebGL 2 can take longer to start. The game saves your graphics preference on this device.
+
+The handling model uses a fixed 120 Hz step, front and rear tire slip, four damped corner springs and contact circles. At speed, tap the steering keys for small corrections and hold them for full steering.
 
 The city streams a six-by-six window of blocks, with detailed street props in the closest four blocks. Block coordinates determine the skyline, gardens and canals, so revisiting an area restores its layout. Roads use a continuous rectangular grid and districts share modular scenery. The simulation tracks global distances while graphics use a moving origin to maintain precision.
 
 ## Testing
 
 Run `npm test` for the simulation suite, including end-to-end laps driven with steering, throttle and brakes. With the local racer running, `npm run test:race` uses Playwright with Microsoft Edge. Set `BROWSER` to another installed Chromium channel or `NIGHTSHIFT_URL` to a local preview URL. Add `?webgl` to force WebGL 2. The browser checks save screenshots in `.qa`.
+
+After `npm run build`, run `node tests/drive-performance.js` to measure a first launch and reload in Edge at 1366 × 768, then sample frame times during a 10.5-second drive. The test runs a local preview on port 4187 with service workers disabled. It reports splash removal and a separate two-frame timing estimate for presentation. Append `webgl` to test the fallback.
 
 # WARGRID · Last Squad
 

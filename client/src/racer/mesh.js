@@ -118,6 +118,7 @@ export function cullBatches(scene, camera, economical) {
     const [transforms, colors] = source,
       mat = o.instanceMatrix,
       col = o.instanceColor;
+    const { x: sx, z: sz } = o.parent.scale;
     const ox = o.parent.position.x - camera.position.x,
       oz = o.parent.position.z - camera.position.z;
     const radius =
@@ -141,8 +142,8 @@ export function cullBatches(scene, camera, economical) {
     const end =
       o.userData.used == null ? transforms.length : 16 * o.userData.used;
     for (let i = 0, k = 0; i < end; i += 16, k += 3) {
-      const x = transforms[i + 12] + ox,
-        z = transforms[i + 14] + oz;
+      const x = transforms[i + 12] * sx + ox,
+        z = transforms[i + 14] * sz + oz;
       const r =
         radius === 8
           ? 8
@@ -188,21 +189,28 @@ export function cullBatches(scene, camera, economical) {
   });
 }
 export async function library() {
-  const response = await fetch("/racer/mesh.bin");
+  const response = await fetch("/racer/city.pack");
   if (!response.ok) throw Error("Could not load Blender meshes");
-  const buf = await response.arrayBuffer();
+  const buf = await new Response(
+    response.body.pipeThrough(new DecompressionStream("gzip")),
+  ).arrayBuffer();
   const n = new DataView(buf).getUint32(0, true);
   const [palette, models] = JSON.parse(
     new TextDecoder().decode(new Uint8Array(buf, 4, n)),
   );
   const lib = {};
   for (const [name, parts] of Object.entries(models)) {
-    const positions = [],
-      normals = [],
-      colors = [],
+    const size = Object.values(parts).reduce(
+      (sum, [, count]) => sum + count * 3,
+      0,
+    );
+    const positions = new Float32Array(size),
+      normals = new Float32Array(size),
+      colors = new Float32Array(size),
       byPart = {};
+    let cursor = 0;
     for (const [key, [offset, count]] of Object.entries(parts)) {
-      const start = positions.length / 3;
+      const start = cursor / 3;
       const c = new T.Color("#" + palette[key]);
       const glowing = ["red", "teal", "gold", "bill", "ice", "bone"].includes(
         key,
@@ -212,20 +220,18 @@ export async function library() {
         normal = new Int8Array(buf, n + 4 + offset, count * 16);
       for (let i = 0; i < count; i++) {
         for (let j = 0; j < 3; j++) {
-          positions.push(pos[i * 4 + j]);
-          normals.push(normal[i * 16 + 12 + j] / 127);
+          positions[cursor + j] = pos[i * 4 + j];
+          normals[cursor + j] = normal[i * 16 + 12 + j] / 127;
         }
-        colors.push(c.r, c.g, c.b);
+        c.toArray(colors, cursor);
+        cursor += 3;
       }
       byPart[key] = [start, count];
     }
     const geometry = new T.BufferGeometry();
-    geometry.setAttribute(
-      "position",
-      new T.Float32BufferAttribute(positions, 3),
-    );
-    geometry.setAttribute("normal", new T.Float32BufferAttribute(normals, 3));
-    geometry.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+    geometry.setAttribute("position", new T.BufferAttribute(positions, 3));
+    geometry.setAttribute("normal", new T.BufferAttribute(normals, 3));
+    geometry.setAttribute("color", new T.BufferAttribute(colors, 3));
     geometry.userData.parts = byPart;
     lib[name] = geometry;
   }
@@ -487,7 +493,7 @@ export function car(parent, lib, spec, paintColor) {
   return {
     root,
     paintMat,
-    update(c) {
+    update(c, flash = 0) {
       root.position.set(c.x, 0, c.z);
       root.rotation.y = -c.yaw;
       shell.rotation.set(c.pitch, 0, c.roll);
@@ -505,15 +511,20 @@ export function car(parent, lib, spec, paintColor) {
       brakeMat.color.set(c.brake ? 0xff8777 : 0xff2836).multiplyScalar(2.65);
       const bp = c.boostPower || 0;
       const flicker = 0.88 + Math.sin(performance.now() * 0.057) * 0.12;
-      outerFlameMat.opacity = bp * 0.88;
-      coreFlameMat.opacity = bp * 0.95;
-      nitroGroundMat.opacity = bp * 0.52;
-      nitroGlow.visible = bp > 0.02;
+      const fire = Math.max(bp, flash);
+      const hot = flash > 0.12;
+      outerFlameMat.color.setHex(hot ? 0xff6015 : 0x1aa8ff);
+      coreFlameMat.color.setHex(hot ? 0xffe7a5 : 0xe6fbff);
+      nitroGroundMat.color.setHex(hot ? 0xff6220 : 0x28c8ff);
+      outerFlameMat.opacity = fire * 0.88;
+      coreFlameMat.opacity = fire * 0.95;
+      nitroGroundMat.opacity = fire * 0.52;
+      nitroGlow.visible = fire > 0.02;
       for (const { outer, core } of flames) {
-        outer.visible = core.visible = bp > 0.02;
-        if (bp > 0.02) {
-          const len = (0.4 + bp * 1.35) * flicker;
-          const rad = 0.7 + bp * 0.45;
+        outer.visible = core.visible = fire > 0.02;
+        if (fire > 0.02) {
+          const len = (0.4 + bp * 1.35 + flash * 0.48) * flicker;
+          const rad = 0.7 + bp * 0.45 + flash * 0.6;
           outer.scale.set(rad, rad, len);
           core.scale.set(rad * 0.56, rad * 0.56, len * 0.68);
         }

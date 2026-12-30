@@ -16,7 +16,7 @@ import {
   dot,
   pow,
 } from "three/tsl";
-import { asphalt, environment, noise } from "./art";
+import { noise } from "./art";
 import { mesh, quad } from "./mesh";
 import { seed, block } from "./drive";
 
@@ -31,16 +31,24 @@ export const sunDirection = new T.Vector3(
 
 export async function atmosphere(scene, renderer, camera) {
   const loader = new T.TextureLoader();
-  const [clouds, panorama] = await Promise.all([
-    loader.loadAsync("/racer/cloud.png"),
-    loader.loadAsync("/racer/sunset.png"),
+  const [clouds, panorama, env, tile] = await Promise.all([
+    loader.loadAsync("/racer/cloud.webp"),
+    loader.loadAsync("/racer/sunset.webp"),
+    loader.loadAsync("/racer/lighting.webp"),
+    loader.loadAsync("/racer/tarmac.webp"),
   ]);
   panorama.colorSpace = T.SRGBColorSpace;
   panorama.wrapS = T.RepeatWrapping;
   clouds.wrapS = T.RepeatWrapping;
   clouds.colorSpace = T.NoColorSpace;
-  const env = environment(panorama.image, azimuth);
-  env.mapping = T.EquirectangularReflectionMapping;
+  tile.colorSpace = T.SRGBColorSpace;
+  tile.wrapS = tile.wrapT = T.RepeatWrapping;
+  tile.anisotropy = 8;
+  env.colorSpace = T.SRGBColorSpace;
+  env.generateMipmaps = false;
+  env.minFilter = T.LinearFilter;
+  env.mapping = T.CubeUVReflectionMapping;
+  env.isPMREMTexture = true;
   scene.environment = env;
   scene.fog = new T.FogExp2(0xf8a49e, 0.008);
   const sun = new T.DirectionalLight(0xffbd78, 3.5);
@@ -85,7 +93,8 @@ export async function atmosphere(scene, renderer, camera) {
   );
   const dome = mesh(scene, new T.SphereGeometry(740, 48, 24), skyMat);
   dome.frustumCulled = false;
-  dome.renderOrder = -3;
+  // Shade only pixels left uncovered by opaque buildings and road.
+  dome.renderOrder = 4;
   // Screen-space projection of a mirrored camera on the Y=0 plane.
   const mirror = camera.clone(),
     target = new T.RenderTarget(768, 432, { type: T.HalfFloatType });
@@ -98,8 +107,8 @@ export async function atmosphere(scene, renderer, camera) {
     .mul(vec2(0.5, -0.5))
     .add(0.5);
   const roadMat = new T.MeshBasicNodeMaterial();
-  const dirt = noise(),
-    tile = asphalt();
+  const dirt = noise();
+  dirt.anisotropy = 1;
   const p = positionWorld.xz;
   const range = cameraPosition.sub(positionWorld).length();
   const detail = texture(dirt, p.mul(vec2(0.128, 0.17)));
@@ -195,7 +204,11 @@ export async function atmosphere(scene, renderer, camera) {
   scene.add(rain);
   const look = new T.Vector3();
   const rainFog = new T.Color(0x8799ad);
+  skyMat.userData = { surface: 5, texture: panorama };
+  roadMat.userData = { surface: 6, texture: tile };
+  waterMat.userData.surface = 7;
   return {
+    panorama, clouds, dirt,
     resize(w, h, economical) {
       const scale = economical ? 0.38 : 0.58;
       target.setSize(Math.ceil(w * scale), Math.ceil(h * scale));
@@ -227,7 +240,7 @@ export async function atmosphere(scene, renderer, camera) {
         rainGeom.attributes.position.needsUpdate = true;
       }
     },
-    reflect(economical) {
+    reflect(economical, fast) {
       mirror.copy(camera);
       if (economical) mirror.layers.disable(1);
       mirror.position.y *= -1;
@@ -242,6 +255,10 @@ export async function atmosphere(scene, renderer, camera) {
         mirror.projectionMatrix,
         mirror.matrixWorldInverse,
       );
+      if (fast) {
+        fast.mirror(mirror);
+        return;
+      }
       street.visible = river.visible = false;
       renderer.setRenderTarget(target);
       renderer.render(scene, mirror);

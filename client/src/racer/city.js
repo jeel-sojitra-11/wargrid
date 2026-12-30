@@ -14,13 +14,10 @@ import {
 } from "./mesh";
 import {
   facade,
-  paving,
-  lawn,
   foliage,
   blossom,
   frond,
   bark,
-  signage,
   paint,
 } from "./art";
 const tau = Math.PI * 2,
@@ -61,7 +58,7 @@ const palmMat = new T.MeshLambertMaterial({
   emissive: 0x10281c,
   emissiveIntensity: 0.3,
 });
-const ads = new T.MeshBasicMaterial({ map: signage(), side: T.DoubleSide });
+const ads = new T.MeshBasicMaterial({ side: T.DoubleSide });
 const fronts = [];
 const windows = new T.MeshStandardMaterial({
   emissive: 0xffffff,
@@ -71,10 +68,25 @@ const windows = new T.MeshStandardMaterial({
   envMapIntensity: 0.36,
 });
 export async function loadArchitecture() {
-  const [walls, shops] = await Promise.all([
-    new T.ImageLoader().loadAsync("/racer/facades.png"),
-    new T.TextureLoader().loadAsync("/racer/storefronts.png"),
+  const [walls, shops, signs, turf, stoneTiles] = await Promise.all([
+    new T.ImageLoader().loadAsync("/racer/facades.webp"),
+    new T.TextureLoader().loadAsync("/racer/storefronts.webp"),
+    new T.TextureLoader().loadAsync("/racer/signs.webp"),
+    new T.TextureLoader().loadAsync("/racer/lawn.webp"),
+    new T.TextureLoader().loadAsync("/racer/paving.webp"),
   ]);
+  for (const map of [turf, stoneTiles]) {
+    map.colorSpace = T.SRGBColorSpace;
+    map.wrapS = map.wrapT = T.RepeatWrapping;
+    map.anisotropy = 4;
+  }
+  grass.userData = { surface: 3, texture: turf };
+  grass.colorNode = texture(turf, positionWorld.xz.div(8)).rgb;
+  pavement.userData = { surface: 4, texture: stoneTiles };
+  pavement.colorNode = texture(stoneTiles, positionWorld.xz.div(4)).rgb;
+  signs.colorSpace = T.SRGBColorSpace;
+  signs.anisotropy = 4;
+  ads.map = signs;
   shops.colorSpace = T.SRGBColorSpace;
   shops.anisotropy = 8;
   windows.map = windows.emissiveMap = shops;
@@ -86,16 +98,16 @@ export async function loadArchitecture() {
       envMapIntensity: glass ? 0.69 : 0.35,
     });
     const coords = vec2(uv().x, positionWorld.y.sub(5.1).div(16.5));
-    const pane = texture(facade(walls, i), coords).rgb;
+    wall.userData.surface = 2;
+    wall.userData.texture = facade(walls, i);
+    const pane = texture(wall.userData.texture, coords).rgb;
     wall.colorNode = pane.mul(0.79);
     wall.emissiveNode = pane.mul(smoothstep(0.26, 0.66, pane.g)).mul(0.74);
     fronts[i] = wall;
   }
 }
 const grass = new T.MeshLambertNodeMaterial();
-grass.colorNode = texture(lawn(), positionWorld.xz.div(8)).rgb;
 const pavement = new T.MeshStandardNodeMaterial({ roughness: 0.78 });
-pavement.colorNode = texture(paving(), positionWorld.xz.div(4)).rgb;
 function panels(interior = false) {
   const positions = [],
     uv = [];

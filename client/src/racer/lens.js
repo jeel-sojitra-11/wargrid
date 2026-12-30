@@ -26,7 +26,7 @@ function screenPass(color) {
 export function cinematicLens(renderer) {
   const frame = new T.RenderTarget(1, 1, {
     type: T.HalfFloatType,
-    samples: renderer.backend.isWebGPUBackend ? 4 : 0,
+    samples: 0,
   });
   const bright = new T.RenderTarget(1, 1, {
     type: T.HalfFloatType,
@@ -119,7 +119,22 @@ export function cinematicLens(renderer) {
   const center = screen.sub(0.5);
   const falloff = dot(center, center);
   const vignette = float(1).sub(falloff.mul(0.54));
-  const sceneColor = source.sample(screen).rgb;
+  // Smooth hard silhouette edges and restore local contrast in downscaled
+  // midtones. Bilinear half-pixel taps keep the pass at five scene reads.
+  const centerColor = source.sample(screen).rgb;
+  const horizontalStep = vec2(pixel.x.mul(0.65), 0);
+  const verticalStep = vec2(0, pixel.y.mul(0.65));
+  const across = source
+    .sample(screen.sub(horizontalStep))
+    .rgb.add(source.sample(screen.add(horizontalStep)).rgb)
+    .mul(0.5);
+  const along = source
+    .sample(screen.sub(verticalStep))
+    .rgb.add(source.sample(screen.add(verticalStep)).rgb)
+    .mul(0.5);
+  const detail = centerColor.sub(across.add(along).mul(0.5));
+  const edge = smoothstep(0.045, 0.23, dot(detail.abs(), luma));
+  const sceneColor = centerColor.add(detail.mul(mix(0.37, -0.46, edge)));
   const exposed = sceneColor
     .mul(1.06)
     .add(glare.sample(screen).rgb)
@@ -136,8 +151,13 @@ export function cinematicLens(renderer) {
   const output = screenPass(film);
   const direction = new T.Vector3();
   return {
-    resize(width, height, economical) {
-      const divisor = economical ? 5 : 3;
+    resize(width, height, economical, detailMode) {
+      const samples = detailMode && renderer.backend.isWebGPUBackend ? 4 : 0;
+      if (frame.samples !== samples) {
+        frame.dispose();
+        frame.samples = samples;
+      }
+      const divisor = economical ? 5 : detailMode ? 3 : 4;
       const w = Math.max(1, Math.floor(width)),
         h = Math.max(1, Math.floor(height));
       frame.setSize(w, h);

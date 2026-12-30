@@ -1,3 +1,4 @@
+import { canvas, renderer, deviceReady } from "./device";
 import { createView } from "./stream";
 import * as T from "three/webgpu";
 import { World, step, damp, angle, clamp, street } from "./drive";
@@ -9,8 +10,8 @@ import { motor } from "./audio";
 import { setup } from "./hud";
 import { effects } from "./effects";
 import { cinematicLens } from "./lens";
+import { streetRenderer } from "./street-renderer";
 import { fleet, selectedColor } from "./fleet";
-const canvas = document.querySelector("#view");
 const world = new World(),
   localize = createView();
 const input = {},
@@ -37,26 +38,12 @@ function progress(value) {
 }
 function showGame() {
   progress(100);
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    boot.remove();
-    return;
-  }
-  boot.style.pointerEvents = "none";
-  boot.animate([{ opacity: 1 }, { opacity: 0 }], {
-    duration: 340,
-    delay: 180,
-    fill: "forwards",
-  }).onfinish = () => boot.remove();
+  boot.remove();
+  if (import.meta.env.PROD && "serviceWorker" in navigator)
+    navigator.serviceWorker.register("/offline.js").catch(() => {});
 }
 async function init() {
   progress(10);
-  const forceWebGL = location.search.includes("webgl") || !navigator.gpu;
-  const renderer = new T.WebGPURenderer({
-    canvas,
-    antialias: false,
-    forceWebGL,
-    powerPreference: "high-performance",
-  });
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(58, 1, 0.09, 900);
   // Layer 1 contains fine details that can be omitted from low-resolution reflections.
@@ -67,13 +54,12 @@ async function init() {
     progress(10 + ++loaded * 15);
     return result;
   }
+  const gpu = deviceReady.then(ready);
   const [lib, sky] = await Promise.all([
     library().then(ready),
     atmosphere(scene, renderer, camera).then(ready),
-    renderer.init().then(ready),
     loadArchitecture().then(ready),
   ]);
-  const lens = cinematicLens(renderer);
   const city = metropolis(scene, lib);
   const spec = fleet[state.model];
   const player = car(scene, lib, spec, selectedColor(localStorage, spec));
@@ -81,6 +67,16 @@ async function init() {
   const audio = motor();
   const hud = setup(world, state, input, player, audio);
   const trails = effects(scene);
+  await gpu;
+  let lens, streetView, fast;
+  const supportsStreet =
+    renderer.backend.isWebGPUBackend &&
+    renderer.backend.context.getConfiguration &&
+    renderer.backend.device.limits.maxStorageBuffersPerShaderStage >= 2 &&
+    !location.search.includes("classic");
+  // Queue the shared pipelines before assembling the first blocks of the city.
+  if (supportsStreet && state.graphics !== 1)
+    streetView = streetRenderer(renderer, scene, sky);
   let parked = true,
     orbit = 0.39,
     inspection = 0,
@@ -97,10 +93,14 @@ async function init() {
     if (drag) orbit -= event.movementX * 0.009;
   });
   canvas.addEventListener("lostpointercapture", () => (drag = false));
-  let quality = state.graphics === 2 ? 0.74 : 1,
+  const maxScale = () => (state.graphics === 2 ? 0.8 : 1);
+  let quality = maxScale(),
+    stable = 0,
+    followDist = 6.32,
     needsMirror = true;
   function resize() {
     needsMirror = true;
+    state.scale = quality;
     const ratio =
       Math.min(
         devicePixelRatio,
@@ -111,13 +111,30 @@ async function init() {
     const economical = state.graphics === 2 || quality < 0.82;
     state.economical = economical;
     sky.resize(innerWidth * ratio, innerHeight * ratio, economical);
-    lens.resize(innerWidth * ratio, innerHeight * ratio, economical);
+    fast = supportsStreet && state.graphics !== 1;
+    if (fast) {
+      streetView ??= streetRenderer(renderer, scene, sky);
+      streetView.resize(canvas.width, canvas.height, economical);
+      camera.coordinateSystem = T.WebGLCoordinateSystem;
+    } else {
+      streetView?.release();
+      lens ??= cinematicLens(renderer);
+      lens.resize(
+        canvas.width,
+        canvas.height,
+        economical,
+        state.graphics === 1,
+      );
+    }
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
   }
   resize();
   state.previousGraphics = state.graphics;
   window.addEventListener("resize", resize);
+  document.addEventListener("visibilitychange", () => {
+    last = second = frames = stable = 0;
+  });
   let yaw = 0,
     last = 0,
     balance = 0,
@@ -125,7 +142,7 @@ async function init() {
     second = 0,
     serial = 0;
   function render(now) {
-    const dt = last ? Math.min(0.15, (now - last) * 0.001) : 0;
+    const dt = last ? clamp((now - last) * 0.001, 0, 0.085) : 0;
     last = now;
     const pads = navigator.getGamepads?.();
     const pad =
@@ -150,8 +167,8 @@ async function init() {
       controls.boost ||
       controls.throttle > 0.05 ||
       controls.brake > 0.05;
-    audio.update(world.car, state, driving);
     if (state.paused && serial > 0) {
+      audio.update(world.car, state, dt);
       hud();
       frames = 0;
       second = 0;
@@ -160,7 +177,8 @@ async function init() {
     }
     if (state.graphics !== state.previousGraphics) {
       state.previousGraphics = state.graphics;
-      quality = state.graphics === 2 ? 0.74 : 1;
+      quality = maxScale();
+      stable = 0;
       resize();
     }
     state.t += dt;
@@ -185,17 +203,24 @@ async function init() {
     const view = localize(world, balance),
       c = view.car;
     if (view.rebased) needsMirror = true;
-    player.update(c);
+    const flash = audio.update(world.car, state, dt);
+    player.update(c, flash);
     city(view, state.t, world.elapsed);
     const speed = Math.abs(c.v);
     const bp = c.boostPower || 0;
+    const snap = state.snap || state.view !== state.previousView;
     if (state.snap) {
       yaw = c.yaw;
       needsMirror = true;
       state.snap = false;
     }
-    // Smooth velocity-aligned camera follow with subtle corner lead
-    yaw += angle(c.yaw - yaw) * (1 - Math.exp(-dt * (7.2 + bp * 1.4)));
+    // Follow the path through slides and keep the hood camera locked to the car.
+    const course =
+      c.yaw + clamp(Math.atan2(c.lat, Math.max(8, c.v)), -0.32, 0.32) * 0.38;
+    yaw =
+      state.view === 2 || snap
+        ? c.yaw
+        : yaw + angle(course - yaw) * (1 - Math.exp(-dt * (8.4 + bp * 1.4)));
     if (driving || state.view !== 0 || world.mode !== "roam") {
       parked = false;
       state.inspect = false;
@@ -229,7 +254,10 @@ async function init() {
         break;
       dist -= 0.16;
     }
-    const shake = clamp(c.impact * 0.0027 + bp * 0.004, 0, 0.095);
+    // Clear obstructions immediately, then ease the camera back out.
+    followDist = snap ? dist : Math.min(dist, damp(followDist, dist, 7, dt));
+    dist = followDist;
+    const shake = clamp(c.impact * 0.002, 0, 0.052);
     camera.position.set(
       c.x - s * dist + Math.cos(now * 0.11) * shake * bp * 0.45,
       height + c.heave * 0.56 + Math.sin(now * 0.08) * shake,
@@ -256,7 +284,8 @@ async function init() {
     trails(view, state, camera, dt);
     city.cull(camera, state.economical);
     sky.update(state.t, dt, state.rain, state.wet, view);
-    const interval = quality < 0.6 ? 5 : state.economical ? 3 : 1;
+    const interval =
+      state.graphics === 1 ? 1 : quality < 0.65 ? 4 : state.economical ? 3 : 2;
     const moving = speed > 0.4 || drag || Math.abs(orbit - lastOrbit) > 0.002;
     if (
       needsMirror ||
@@ -264,41 +293,46 @@ async function init() {
       state.view !== state.previousView ||
       serial % (moving ? interval : 12) === 0
     ) {
-      sky.reflect(state.economical);
+      if (!serial) performance.mark("scene-ready");
+      sky.reflect(state.economical, fast ? streetView : null);
+      if (!serial) performance.mark("mirror-ready");
       mirrorYaw = yaw + orbit;
       needsMirror = false;
     }
     lastOrbit = orbit;
     state.previousView = state.view;
-    lens.render(scene, camera, state.rain);
+    if (fast) streetView.render(camera, state);
+    else lens.render(scene, camera, state.rain);
     serial++;
     hud();
-    if (serial === 1) showGame();
+    if (serial === 1) {
+      performance.mark("first-render");
+      showGame();
+      last = 0;
+    }
     // Exclude shader compilation and the first texture uploads from adaptive scaling.
     if (serial <= 3 || !second) {
       second = now;
       frames = 0;
     } else frames++;
-    if (now - second > 1500) {
+    if (now - second >= 750) {
       state.fps = (1000 * frames) / (now - second);
-      const minQuality = state.fps < 25 || quality < 0.6 ? 0.5 : 0.6;
-      if (
-        state.graphics !== 1 &&
-        (state.t > 3 || (serial > 3 && state.fps < 16)) &&
-        state.fps < 55 &&
-        quality > minQuality
-      ) {
-        quality = Math.max(minQuality, quality - (state.fps < 21 ? 0.2 : 0.08));
-        resize();
-      } else if (
-        state.graphics !== 1 &&
-        state.fps >= 59 &&
-        quality < (state.graphics === 2 ? 0.74 : 1)
-      ) {
-        quality = Math.min(state.graphics === 2 ? 0.74 : 1, quality + 0.04);
-        resize();
+      // React promptly to GPU pressure. Require sustained headroom before
+      // recreating the render targets at a higher resolution.
+      if (state.graphics !== 1) {
+        stable = state.fps >= 58.5 ? stable + 1 : 0;
+        if (state.fps < 54 && quality > 0.55) {
+          quality = Math.max(
+            0.55,
+            quality * Math.max(0.72, Math.sqrt(state.fps / 60)),
+          );
+          resize();
+        } else if (stable >= 5 && quality < maxScale()) {
+          quality = Math.min(maxScale(), quality + 0.055);
+          stable = 0;
+          resize();
+        }
       }
-      state.scale = quality;
       frames = 0;
       second = now;
     }
@@ -309,7 +343,7 @@ async function init() {
       apexdrive: { world, state, renderer, scene, camera, input },
     });
   progress(90);
-  requestAnimationFrame(render);
+  render(performance.now());
 }
 init().catch((e) => {
   console.error(e);
@@ -319,5 +353,3 @@ init().catch((e) => {
   retry.hidden = false;
   retry.onclick = () => location.reload();
 });
-if (import.meta.env.PROD && "serviceWorker" in navigator)
-  navigator.serviceWorker.register("/offline.js").catch(() => {});

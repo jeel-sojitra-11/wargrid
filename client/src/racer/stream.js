@@ -16,9 +16,17 @@ export function createView() {
     out.z -= view.origin.z;
     return out;
   }
-  function actors(target, source) {
+  function actors(target, source, remainder = 0) {
     target.length = source.length;
-    source.forEach((actor, i) => (target[i] = local(target[i] ?? {}, actor)));
+    source.forEach((actor, i) => {
+      const out = (target[i] = local(target[i] ?? {}, actor));
+      if (remainder) {
+        const delta = (actor.speed ?? actor.v) * remainder;
+        out.x += Math.sin(actor.yaw) * delta;
+        out.z -= Math.cos(actor.yaw) * delta;
+        out.travel += delta;
+      }
+    });
   }
   return (w, remainder = 0) => {
     const c = w.car,
@@ -39,8 +47,9 @@ export function createView() {
     car.z += (sin * c.lat - cos * c.v) * remainder;
     car.yaw += c.spin * remainder;
     car.travel += c.v * remainder;
-    actors(view.rivals, w.rivals);
-    actors(view.traffic, w.traffic);
+    const motion = w.mode === "grid" || w.mode === "result" ? 0 : remainder;
+    actors(view.rivals, w.rivals, motion);
+    actors(view.traffic, w.traffic, motion);
     actors(view.nodes, w.nodes);
     view.cp = w.cp;
     view.mode = w.mode;

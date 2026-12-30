@@ -104,9 +104,14 @@ try {
   await p.screenshot({ path: ".qa/nightshift-mobile.jpg" });
   await p.getByRole("button", { name: "Pause game" }).click();
   await p.click("#graphics");
+  await p.click("#resume");
+  await p.waitForFunction(() => apexdrive.state.previousGraphics === 1);
+  await p.screenshot({ path: ".qa/detail.jpg" });
+  await p.getByRole("button", { name: "Pause game" }).click();
   await p.click("#graphics");
   await p.click("#resume");
-  await p.waitForFunction(() => apexdrive.state.graphics === 2);
+  await p.waitForFunction(() => apexdrive.state.previousGraphics === 2);
+  await p.screenshot({ path: ".qa/high-perf.jpg" });
   await p.locator('[data-key="go"]').hover();
   await p.mouse.down();
   await p.waitForFunction(() => apexdrive.world.car.v > 4);

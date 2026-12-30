@@ -29,8 +29,8 @@ export const halo = () =>
 export function noise() {
   const r = seed(97);
   return paint(
-    1024,
-    1024,
+    512,
+    512,
     (p, w, h) => {
       const img = p.createImageData(w, h);
       for (let i = 0; i < img.data.length; i += 4) {
@@ -290,7 +290,7 @@ export function signage() {
 }
 export function environment(panorama, azimuth) {
   const r = seed(29);
-  return paint(1536, 768, (p, w, h) => {
+  return paint(1024, 512, (p, w, h) => {
     // Three's equirectangular maps face -Z at u=0.25. Match the dome's
     // angular offset and horizon before adding the surrounding street.
     const shift = (0.25 + azimuth / (2 * Math.PI) - 0.469) * w;

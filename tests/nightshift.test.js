@@ -58,6 +58,34 @@ test("endurance loop is connected and spans more than eleven kilometres", () => 
   assert.deepEqual([p.x, p.z], [0, 0]);
 });
 
+test("high speed key taps make fine corrections and held steering reaches full lock", () => {
+  const keys = spawn(), stick = spawn();
+  keys.v = stick.v = 45;
+  for (let i = 0; i < 60; i++) {
+    drive(keys, { right: true }, 0);
+    drive(stick, { steer: 1 }, 0);
+    if (i === 5) assert.ok(keys.steer > 0 && keys.steer < stick.steer * 0.75);
+  }
+  assert.ok(keys.steer > stick.steer * 0.94);
+  const before = keys.steer;
+  drive(keys, { left: true }, 0);
+  assert.ok(keys.steeringTime < 0 && keys.steer < before);
+  drive(keys, {}, 0);
+  assert.equal(keys.steeringTime, 0);
+});
+
+test("partial frames advance visible traffic without changing physics or the starting grid", () => {
+  const world = new World(), localize = createView();
+  const a = world.traffic[0];
+  Object.assign(a, { speed: 12, yaw: 0 });
+  const z = a.z;
+  const view = localize(world, step / 2);
+  assert.equal(view.traffic[0].z, z - 6 * step);
+  assert.equal(a.z, z);
+  world.reset(true);
+  assert.equal(localize(world, step / 2).traffic[0].z, z);
+});
+
 test("automatic gearbox, braking to a stop, reversing", () => {
   const c = spawn();
   for (let i = 0; i < 500; i++) drive(c, { go: true }, 0);

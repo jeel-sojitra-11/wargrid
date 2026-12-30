@@ -103,6 +103,7 @@ export function spawn(x = -2.62, z = 44) {
     lat: 0,
     spin: 0,
     steer: 0,
+    steeringTime: 0,
     pitch: 0,
     roll: 0,
     heave: 0,
@@ -198,7 +199,18 @@ const gears = [19, 31, 44, 58, 74, 96];
 export function drive(c, input, wet, spec, dt = step) {
   const speed = Math.abs(c.v);
   const digital = Number(!!input.right) - Number(!!input.left);
-  const rawSteer = digital || clamp(input.steer || 0, -1, 1);
+  // Give short key taps a fine adjustment range at speed. Sustained turns,
+  // analog input and opposite lock during a slide retain full steering.
+  c.steeringTime = digital
+    ? digital * Math.min(0.2, Math.max(0, digital * c.steeringTime) + dt)
+    : 0;
+  const precision =
+    input.drift || c.slip > 0.09 || digital * c.spin < -0.08
+      ? 0
+      : clamp((speed - 17) / 24, 0, 1) * (1 - Math.abs(c.steeringTime) / 0.2);
+  const rawSteer = digital
+    ? digital * (1 - 0.51 * precision)
+    : clamp(input.steer || 0, -1, 1);
   const maxSteer = 0.61 / (1 + speed * speed * 0.00165);
   const counterSteering = rawSteer * c.steer < -0.005;
   const steerRate = counterSteering
@@ -467,8 +479,16 @@ export class World {
         ).length;
       if (this.cp === this.nodes.length) this.mode = "result";
     }
-    for (const a of [...this.traffic, ...this.rivals]) {
-      if (distance(c, a) > 4.8) continue;
+    for (
+      let index = 0;
+      index < this.traffic.length + this.rivals.length;
+      index++
+    ) {
+      const a =
+        index < this.traffic.length
+          ? this.traffic[index]
+          : this.rivals[index - this.traffic.length];
+      if ((c.x - a.x) ** 2 + (c.z - a.z) ** 2 > 4.8 ** 2) continue;
       for (const i of [-1.2, 0, 1.2])
         for (const j of [-1.2, 0, 1.2]) {
           const dx = c.x - a.x + i * Math.sin(c.yaw) - j * Math.sin(a.yaw),
