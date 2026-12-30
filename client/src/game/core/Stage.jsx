@@ -98,7 +98,11 @@ function Studio({ settings }) {
 }
 function Match({ settings, sun }) {
   const { camera, gl } = useThree();
-  const field = useMemo(() => arena(settings.quality, gl), [settings.quality]);
+  const mapId = game.map || "foundry";
+  const field = useMemo(
+    () => arena(settings.quality, gl, mapId),
+    [settings.quality, gl, mapId],
+  );
   useEffect(() => {
     camera.clearViewOffset();
     return () => field.dispose();
@@ -151,7 +155,10 @@ function Render({ match, settings }) {
     tex.depthTexture = new T.DepthTexture(1, 1);
     const motion = motionPass();
     const material = new T.ShaderMaterial({
-      defines: q >= 3 ? { SHAFTS: 1 } : {},
+      defines: {
+        ...(q >= 3 ? { SHAFTS: 1 } : {}),
+        ...(q >= 4 ? { FILM_GRAIN: 1 } : {}),
+      },
       uniforms: {
         ...motion.uniforms,
         zBuffer: { value: tex.depthTexture },
@@ -207,6 +214,7 @@ function Render({ match, settings }) {
   }, [gl]);
   useFrame(({ clock }, dt) => {
     const s = match ? game.state : null;
+    const mapId = s?.map || game.map || "foundry";
     const night = s?.event === 1,
       storm = s?.event === 2 || (s && Math.floor(s.tick / 1800) % 4 === 2);
     const day = night ? 0.09 : s ? 0.68 + 0.32 * Math.cos(s.tick / 810) : 1;
@@ -214,7 +222,21 @@ function Render({ match, settings }) {
     if (!match) sun.current.visible = true;
     const sky = scene.background;
     sky
-      .set(!match ? 0x22303b : night ? 0x14243c : storm ? 0x687f8c : 0x9dc8e1)
+      .set(
+        !match
+          ? 0x22303b
+          : night
+            ? 0x14243c
+            : storm
+              ? mapId === "alpine"
+                ? 0x52677a
+                : 0x687f8c
+              : mapId === "alpine"
+                ? 0xa9c3d4
+                : mapId === "blackglass"
+                  ? 0xd0a184
+                  : 0x9dc8e1,
+      )
       .multiplyScalar(match ? 0.6 + day * 0.6 : 1);
     scene.fog.color.copy(sky);
     scene.fog.density = match
@@ -224,6 +246,9 @@ function Render({ match, settings }) {
           ? 0.007
           : 0.0026
       : 0.041;
+    sun.current.color.set(
+      mapId === "alpine" ? 0xd9eaff : mapId === "blackglass" ? 0xffd0a6 : 0xffecd2,
+    );
     sun.current.intensity = match ? day * 2.75 : 1.16;
     hemi.current.intensity = match ? day * 1.3 : 0.93;
     scene.environmentIntensity = match
@@ -356,7 +381,11 @@ export default function Stage() {
     match = page === "match" || page === "result";
   return (
     <div
-      className={"stage " + (match ? "battle" : "")}
+      className={
+        "stage " +
+        (match ? "battle " : "") +
+        (settings.quality === 4 ? "cinematic" : "")
+      }
       onPointerDown={(e) => {
         if (!match) game.drag = true;
         else if (e.pointerType === "mouse") {

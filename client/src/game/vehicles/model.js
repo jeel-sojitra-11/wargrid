@@ -83,9 +83,40 @@ export function kit(parent, hi = true) {
   }
   // Chamfered cross sections define the silhouette of the body and cab.
   function loft(m, rows) {
+    const controls = rows.map(([z, w, lo, hi, top = w * 0.88]) => [
+        z,
+        w,
+        lo,
+        hi,
+        top,
+      ]),
+      profile = [];
+    for (let i = 0; i < controls.length - 1; i++) {
+      const a = controls[Math.max(0, i - 1)],
+        b = controls[i],
+        c = controls[i + 1],
+        d = controls[Math.min(controls.length - 1, i + 2)];
+      profile.push(b);
+      for (let step = 1; step < 4; step++) {
+        const t = step / 4,
+          t2 = t * t,
+          t3 = t2 * t;
+        profile.push(
+          b.map(
+            (_, k) =>
+              0.5 *
+              (2 * b[k] +
+                (-a[k] + c[k]) * t +
+                (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t2 +
+                (-a[k] + 3 * b[k] - 3 * c[k] + d[k]) * t3),
+          ),
+        );
+      }
+    }
+    profile.push(controls[controls.length - 1]);
     const v = [],
       idx = [];
-    for (const [z, w, lo, hi, top = w * 0.88] of rows) {
+    for (const [z, w, lo, hi, top] of profile) {
       const b = (hi - lo) * 0.24;
       v.push(
         -w * 0.88,
@@ -126,16 +157,15 @@ export function kit(parent, hi = true) {
     const g = new T.BufferGeometry();
     g.setAttribute("position", new T.Float32BufferAttribute(v, 3));
     g.setIndex(idx);
-    const geo = g.toNonIndexed();
-    geo.computeVertexNormals();
-    geo.setAttribute(
+    g.computeVertexNormals();
+    g.setAttribute(
       "uv",
       new T.BufferAttribute(
-        new Float32Array(geo.attributes.position.count * 2),
+        new Float32Array(g.attributes.position.count * 2),
         2,
       ),
     );
-    return add(geo, m);
+    return add(g, m);
   }
   return { add, box, cyl, rod, loft };
 }
@@ -150,15 +180,21 @@ export function vehicle(id, color, stripe = true, hi = true, lights = true) {
   const paint = new T.MeshPhysicalMaterial({
     color: paints[color],
     metalness: 0.53,
-    roughness: 0.305,
-    clearcoat: hi ? 0.68 : 0,
-    clearcoatRoughness: 0.16,
+    roughness: 0.245,
+    clearcoat: hi ? 0.92 : 0,
+    clearcoatRoughness: 0.09,
   });
   const dark = metal(0x22272b),
     black = metal(0x090d10, 0.22, 0.52),
     silver = metal(0x89969b, 0.77, 0.29),
     gunmetal = metal(0x41474a, 0.73, 0.35),
-    glass = metal(0x0b1b24, 0.63, 0.11),
+    glass = new T.MeshPhysicalMaterial({
+      color: 0x18272d,
+      metalness: 0.18,
+      roughness: 0.13,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.08,
+    }),
     rubber = metal(0x16191b, 0.08, 0.83),
     white = metal(0xc9c6af, 0.42);
   if (hi) detailPaint(paint);
@@ -228,6 +264,11 @@ export function vehicle(id, color, stripe = true, hi = true, lights = true) {
         0,
         0.035,
       );
+      if (!sport && !tank) {
+        box(dark, x * 1.22, deck + 0.37, front - 0.53, 0.27, 0.16, 0.28, 0, 0, 0, 0.035);
+        box(silver, x * 1.31, deck + 0.39, front - 0.53, 0.045, 0.073, 0.19, 0, 0, 0, 0.018);
+      }
+      box(silver, x * 1.006, deck - 0.14, -0.05, 0.035, 0.045, 0.13, 0, 0, 0, 0.012);
     }
     rod(black, [0, deck, front], [0, h, front - 0.55], 0.036);
   }
@@ -609,6 +650,21 @@ export function vehicle(id, color, stripe = true, hi = true, lights = true) {
       for (let i = 0; i < 23; i++)
         box(gunmetal, side * 1.21, 0.982, -2.19 + i * 0.197, 0.75, 0.11, 0.133);
     if (boat) box(dark, side * 1.29, 0.76, 0, 0.37, 0.46, 4.27, 0, 0, 0, 0.19);
+  }
+  if (!tank) {
+    for (const side of [-1, 1])
+      for (const end of [-1, 1]) {
+        const z = end * (length - 0.73);
+        add(
+          new T.TorusGeometry(r * 1.08, 0.055, 7, 28, pi),
+          dark,
+          side * w * 1.03,
+          r,
+          z,
+          0,
+          pi / 2,
+        );
+      }
   }
   if (sport) {
     box(

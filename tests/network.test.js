@@ -32,6 +32,20 @@ test("production rejects missing or unlisted origins", async (t) => {
   assert.equal((await request("https://other.example")).status, 403);
   assert.equal((await request("https://game.example")).status, 200);
 });
+test("development accepts RFC 1918 LAN origins on the Vite port", async (t) => {
+  const api = service();
+  t.after(() => api.close());
+  api.http.listen(0, "127.0.0.1");
+  await once(api.http, "listening");
+  const response = await fetch(
+    "http://127.0.0.1:" + api.http.address().port + "/session",
+    {
+      method: "POST",
+      headers: { origin: "http://172.20.4.12:5173" },
+    },
+  );
+  assert.equal(response.status, 200);
+});
 test(
   "sixteen distinct live sockets in one squad match",
   { timeout: 10000 },
@@ -115,12 +129,19 @@ test(
     let x = connect(a.token),
       y = connect(b.token);
     await Promise.all([once(x, "connect"), once(y, "connect")]);
-    const data = { mode: "Duo", car: 0, color: 1, name: "Joe" };
+    const data = {
+      mode: "Duo",
+      map: "alpine",
+      car: 0,
+      color: 1,
+      name: "Joe",
+    };
     x.emit("enter", { ...data, kind: "create" });
     const [{ code }] = await once(x, "room");
     y.emit("enter", { ...data, kind: "join", code });
     const [room] = await once(y, "room");
     assert.equal(room.members.length, 2);
+    assert.equal(room.map, "alpine");
     y.emit("launch");
     await new Promise((r) => setTimeout(r, 120));
     assert.equal(server.rooms.get(code).starting, false);
@@ -130,8 +151,10 @@ test(
       once(y, "start"),
     ]);
     assert.equal(first.people.length, 16);
+    assert.equal(first.map, "alpine");
     assert.equal(second.id, 1);
     const s = server.rooms.get(code).state;
+    assert.equal(s.map, "alpine");
     x.emit("input", { ...blank(), seq: 1, gas: 100, hp: 999 });
     await once(y, "state");
     assert.equal(s.players[0].speed, 0);

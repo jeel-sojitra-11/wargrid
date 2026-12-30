@@ -1,36 +1,39 @@
 import React, { useEffect, useRef } from "react";
 import { game, ui, set, waypoint, save, useUI } from "../../stores/session";
-import { props, river, height, ramps } from "../../../../shared/world";
+import { worldFor } from "../../../../shared/world";
 import { dist, clamp } from "../../../../shared/config";
 import { focus } from "../../../../shared/protocol";
-let atlas;
-function terrain() {
-  if (atlas) return atlas;
-  atlas = document.createElement("canvas");
+const atlases = new Map();
+function terrain(mapId) {
+  if (atlases.has(mapId)) return atlases.get(mapId);
+  const atlas = document.createElement("canvas"),
+    world = worldFor(mapId);
   atlas.width = atlas.height = 1000;
   const c = atlas.getContext("2d");
   c.scale(0.5, 0.5);
   c.translate(1000, 1000);
-  c.fillStyle = "#393d38";
-  c.fillRect(-1000, -1000, 2000, 2000);
-  c.fillStyle = "#294642";
-  c.fillRect(-1000, -1000, 800, 2000);
   for (let x = -1000; x < 1000; x += 6)
     for (let z = -1000; z < 1000; z += 6) {
-      const h = height(x, z),
-        v = height(x + 4, z + 6) - h;
-      c.fillStyle = v > 0.16 ? "#a9dfdf17" : "#020b1240";
-      if (Math.abs(h % 5) < 0.42) c.fillStyle = "#aec7b635";
+      const h = world.height(x, z);
+      c.fillStyle =
+        mapId === "alpine"
+          ? h > 65
+            ? "#d9e1df"
+            : h > 35
+              ? "#879996"
+              : "#53645d"
+          : mapId === "blackglass"
+            ? h > 40
+              ? "#766356"
+              : "#403d3b"
+            : x < -150
+              ? "#34483e"
+              : "#625644";
+      if (world.water(x, z)) c.fillStyle = mapId === "blackglass" ? "#315b61" : "#286078";
+      else if (world.road(x, z)) c.fillStyle = "#777a77";
       c.fillRect(x, z, 6, 6);
     }
-  c.fillStyle = "#287588";
-  for (let i = -1000; i < 1000; i++) c.fillRect(river(i) - 26, i, 52, 3);
-  c.fillStyle = "#717976";
-  for (let i = -960; i <= 960; i += 320) {
-    c.fillRect(i - 9, -1000, 18, 2000);
-    c.fillRect(-1000, i - 9, 2000, 18);
-  }
-  for (const o of props) {
+  for (const o of world.props) {
     c.fillStyle = o.type === "block" ? "#a7aaa2" : "#212e30";
     c.fillRect(
       o.x - o.w / 2,
@@ -40,7 +43,7 @@ function terrain() {
     );
   }
   c.fillStyle = "#ffb54c";
-  for (const r of ramps) c.fillRect(r.x - 4, r.z - 7, 8, 14);
+  for (const r of world.ramps) c.fillRect(r.x - 4, r.z - 7, 8, 14);
   c.strokeStyle = "#ffffff18";
   c.lineWidth = 2;
   for (let i = -1000; i <= 1000; i += 100) {
@@ -51,6 +54,7 @@ function terrain() {
     c.lineTo(1000, i);
     c.stroke();
   }
+  atlases.set(mapId, atlas);
   return atlas;
 }
 export default function MapView({ full = false }) {
@@ -72,7 +76,7 @@ export default function MapView({ full = false }) {
       if (!full && !settings.north) c.rotate(-p.yaw);
       c.scale(scale, scale);
       if (!full) c.translate(-p.x, -p.z);
-      c.drawImage(terrain(), -1000, -1000, 2000, 2000);
+      c.drawImage(terrain(s.map), -1000, -1000, 2000, 2000);
       function dot(o, r, color, ring = false) {
         c.beginPath();
         c.arc(o.x, o.z, r, 0, Math.PI * 2);
@@ -134,13 +138,31 @@ export default function MapView({ full = false }) {
         c.fillStyle = "#ffffffbe";
         c.font = "bold 34px Rajdhani";
         c.textAlign = "center";
-        for (const [x, z, name] of [
-          [0, -50, "FOUNDRY"],
-          [-650, -320, "PINES"],
-          [500, -530, "RIDGE"],
-          [415, 450, "DEPOT"],
-          [-270, 620, "LOWLANDS"],
-        ])
+        const places =
+          s.map === "alpine"
+            ? [
+                [0, -50, "FROSTGATE"],
+                [-650, -320, "PINE CAMP"],
+                [500, -530, "NORTH RIDGE"],
+                [415, 450, "ICE LAKE"],
+                [-270, 620, "LOW PASS"],
+              ]
+            : s.map === "blackglass"
+              ? [
+                  [0, -50, "BLACKGLASS"],
+                  [-650, -320, "TIDELINE"],
+                  [500, -530, "ASH RIDGE"],
+                  [415, 450, "CAUSEWAY"],
+                  [-270, 620, "CINDER BAY"],
+                ]
+              : [
+                  [0, -50, "FOUNDRY"],
+                  [-650, -320, "PINES"],
+                  [500, -530, "RIDGE"],
+                  [415, 450, "DEPOT"],
+                  [-270, 620, "LOWLANDS"],
+                ];
+        for (const [x, z, name] of places)
           c.fillText(name, x, z);
       }
       c.translate(p.x, p.z);

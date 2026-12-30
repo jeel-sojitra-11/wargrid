@@ -94,6 +94,20 @@ footer,
 .stage.battle {
   cursor: crosshair;
 }
+.stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 44%, transparent 48%, #02081135 100%),
+    linear-gradient(180deg, #040a1026, transparent 13%, transparent 88%, #040a1030);
+}
+.stage.cinematic::after {
+  background:
+    linear-gradient(180deg, #02060b 0, transparent 2.8%, transparent 97.2%, #02060b 100%),
+    radial-gradient(ellipse at 50% 44%, transparent 46%, #02081155 100%);
+}
 .wash {
   pointer-events: none;
   background:
@@ -276,6 +290,46 @@ nav button.current {
 .overline b {
   font-size: 0.76rem;
   color: #97a8b2;
+}
+.arena-select {
+  min-height: 3.14rem;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0 0.85rem;
+  border: 1px solid var(--line);
+  background: var(--plate);
+  color: #e4edf1;
+  font-size: 0.82rem;
+  letter-spacing: 0.1em;
+}
+.arena-select > svg {
+  flex-shrink: 0;
+  color: var(--hot);
+}
+.arena-select span {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+}
+.arena-select small {
+  overflow: hidden;
+  color: #aabac2;
+  font-size: 0.67rem;
+  letter-spacing: 0.015em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.arena-select select {
+  min-width: 0;
+  max-width: 48%;
+  padding: 0.35rem 0.4rem;
+  border: 1px solid #596676;
+  background: #080f15;
+  color: white;
+  font: inherit;
+  font-size: 0.75rem;
 }
 .seg,
 .pair,

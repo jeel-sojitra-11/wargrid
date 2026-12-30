@@ -161,9 +161,12 @@ try {
     await p.context().setOffline(true);
     await p.reload();
     await p.locator(".loading").waitFor({ state: "hidden" });
+    await p.getByLabel("Choose arena").selectOption("alpine");
     await p.locator(".wide").click();
     await click(p, "Start practice");
     await p.locator(".ammo").waitFor();
+    assert.equal(await p.locator(".map-name").textContent(), "Alpine Pass");
+    await shot(p, "alpine");
     assert.match(await p.locator(".telemetry").textContent(), /practice/i);
     console.log("Offline reload and practice passed");
     await p.close();
@@ -412,6 +415,7 @@ try {
   if (task === "all" || task === "net") {
     const a = await open(false, 0);
     await a.locator(".live").waitFor();
+    await a.getByLabel("Choose arena").selectOption("blackglass");
     await click(a, "Duo");
     await click(a, "Create room");
     await a.locator(".dialog .primary").click();
@@ -425,6 +429,8 @@ try {
       a.locator(".ammo").waitFor(),
       b.locator(".ammo").waitFor(),
     ]);
+    assert.equal(await a.locator(".map-name").textContent(), "Blackglass Coast");
+    assert.equal(await b.locator(".map-name").textContent(), "Blackglass Coast");
     await a.keyboard.down("w");
     await a.waitForTimeout(1300);
     await shot(a, "host");

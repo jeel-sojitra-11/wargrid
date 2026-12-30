@@ -22,6 +22,7 @@ const names =
 export function createGame({
   seed = Date.now(),
   mode = "Solo",
+  map = "foundry",
   people = [],
   difficulty = 1,
   duration = 360,
@@ -34,6 +35,7 @@ export function createGame({
     players,
     zone,
     mode,
+    map,
     difficulty,
     duration,
     tick: 0,
@@ -58,7 +60,7 @@ export function createGame({
       leader = players[team * size];
     let point;
     for (let j = 0; j < 80; j++) {
-      point = spawn(rand, 600);
+      point = spawn(rand, 600, map);
       if (leader)
         point = {
           x: leader.x + rand() * 48 - 24,
@@ -67,7 +69,7 @@ export function createGame({
       else if (i === size)
         point = { x: players[0].x + rand() * 100 - 50, z: players[0].z - 102 };
       if (
-        !blocked(point.x, point.z, 4) &&
+        !blocked(point.x, point.z, 4, map) &&
         players.every((p) => dist(p, point) > (p.team === team ? 9 : 74))
       )
         break;
@@ -82,9 +84,10 @@ export function createGame({
       car,
       color: user?.color ?? i % 6,
       stripe: user?.stripe ?? true,
+      map,
       x,
       z,
-      y: height(x, z),
+      y: height(x, z, map),
       yaw,
       aim: yaw,
       speed: 0,
@@ -130,7 +133,7 @@ export function createGame({
     players.push(p);
   }
   for (let i = 0; i < 186; i++)
-    s.loot.push({ ...spawn(rand, 800), kind: i % items.length, id: i });
+    s.loot.push({ ...spawn(rand, 800, map), kind: i % items.length, id: i });
   for (const p of players)
     s.loot.push({
       x: p.x + Math.sin(p.yaw) * 20,
@@ -145,7 +148,7 @@ function effect(s, p, type) {
     id: ++s.serial,
     x: p.x,
     z: p.z,
-    y: p.y ?? height(p.x, p.z),
+    y: p.y ?? height(p.x, p.z, s.map),
     type,
     tick: s.tick,
   });
@@ -293,9 +296,9 @@ function ballistics(s) {
     for (let j = 0; j < 4; j++) {
       b.x += (b.vx * dt) / 4;
       b.z += (b.vz * dt) / 4;
-      b.y = height(b.x, b.z) + 1.6;
+      b.y = height(b.x, b.z, s.map) + 1.6;
       if (
-        nearby(b.x, b.z).some(
+        nearby(b.x, b.z, s.map).some(
           (o) =>
             !s.broken.has(o.id) &&
             Math.abs(b.x - o.x) < o.w / 2 &&
@@ -341,12 +344,12 @@ function environment(s, rand) {
     if (s.event < 0) {
       s.event = s.upcoming;
       s.shift = 19;
-      const pt = spawn(rand, Math.min(450, z.r * 0.55));
+      const pt = spawn(rand, Math.min(450, z.r * 0.55), s.map);
       s.beacon = s.event === 5 ? { x: -260, z: 0 } : pt;
       if (s.event === 8)
         for (let i = 0; i < 18; i++)
           s.loot.push({
-            ...spawn(rand, z.r * 0.45),
+            ...spawn(rand, z.r * 0.45, s.map),
             kind: 6,
             id: ++s.serial + 500,
           });
@@ -413,7 +416,7 @@ export function tick(s, inputs = []) {
       );
     if (!p.hp) continue;
     if (s.event === 2) p.boost = Math.max(0, p.boost - dt * 15);
-    if (s.event === 3 && road(p.x, p.z)) p.boost = cars[p.car].boost;
+    if (s.event === 3 && road(p.x, p.z, s.map)) p.boost = cars[p.car].boost;
     if (s.event === 7 && Math.abs(p.x - 45) < 2 && Math.abs(p.z) < 110) {
       p.speed *= -0.6;
       p.x += p.x > 45 ? 3 : -3;

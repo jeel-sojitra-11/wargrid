@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createGame, tick, damage } from "../shared/game.js";
-import { blank } from "../shared/config.js";
+import { blank, maps } from "../shared/config.js";
 import { drive } from "../shared/drive.js";
-import { height, props } from "../shared/world.js";
+import { height, props, worldFor } from "../shared/world.js";
 import { snapshot, controls } from "../shared/protocol.js";
 test("jump ramps launch, shield expires, heat reloads and storm bypasses armor", () => {
   const s = createGame({
@@ -29,6 +29,20 @@ test("jump ramps launch, shield expires, heat reloads and storm bypasses armor",
   assert.equal(p.hp, before - 4);
 });
 const human = { name: "A", color: 1, car: 0 };
+test("selected arenas use distinct authoritative terrain and obstacle sets", () => {
+  const elevations = new Set();
+  for (const { id } of maps) {
+    const s = createGame({ map: id, seed: 412, people: [human] }),
+      p = s.players[0],
+      world = worldFor(id);
+    assert.equal(s.map, id);
+    assert.equal(p.map, id);
+    assert.equal(p.y, height(p.x, p.z, id));
+    assert.ok(world.props.length > 1000);
+    elevations.add(height(420, 180, id));
+  }
+  assert.equal(elevations.size, maps.length);
+});
 test("drive, boost, steering, braking and collision", () => {
   const s = createGame(),
     p = s.players[0],

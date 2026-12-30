@@ -30,7 +30,7 @@ import {
   touch,
   release,
 } from "../stores/session";
-import { cars, guns, shifts, angle, dist, clamp } from "../../../shared/config";
+import { cars, guns, shifts, maps, angle, dist, clamp } from "../../../shared/config";
 import { focus } from "../../../shared/protocol";
 import MapView from "../game/minimap/Map";
 const fmt = (t) =>
@@ -183,6 +183,7 @@ export default function HUD() {
   if (!s) return <div className="overlay">SYNCHRONIZING</div>;
   const mine = s.players[me],
     p = focus(s, me),
+    mapName = maps.find((candidate) => candidate.id === s.map)?.name || maps[0].name,
     c = cars[p.car],
     alive = s.players.filter((a) => a.hp),
     heading = Math.round((p.yaw * 180) / Math.PI + 360) % 360;
@@ -239,6 +240,7 @@ export default function HUD() {
         · {fmt(s.tick / 30)} {settings.fps && "· " + game.fps + " FPS"}
       </div>
       <div className="zone">
+        <b className="map-name">{mapName}</b>
         ◉ {s.zone.closing ? "CLOSING" : "STORM"} &nbsp; {fmt(s.zone.wait)}
         {marker?.x != null && <div>⚑ {Math.round(dist(marker, p))} M</div>}
         {s.players

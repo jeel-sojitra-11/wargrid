@@ -96,7 +96,7 @@ function frame(p, s) {
     car,
     rev,
   );
-  const spray = p && water(p.x, p.z),
+  const spray = p && water(p.x, p.z, p.map),
     rain = s && (s.event === 2 || Math.floor(s.tick / 1800) % 4 === 2);
   air.frequency.setTargetAtTime(
     spray ? 2600 : rain ? 1700 : 300 + v * 11,

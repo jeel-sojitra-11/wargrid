@@ -1,5 +1,5 @@
 import * as T from "three";
-import { props, height, water, ramps } from "../../../../shared/world";
+import { worldFor } from "../../../../shared/world";
 import { dist, clamp, angle, random, cars } from "../../../../shared/config";
 import { focus } from "../../../../shared/protocol";
 import { game, ui } from "../../stores/session";
@@ -16,14 +16,20 @@ const lootColors = [
   0xcc7aff,
 ];
 const pi = Math.PI;
-export function arena(q, gl) {
+export function arena(q, gl, mapId = "foundry") {
   const root = new T.Group(),
-    terrain = ground(q, gl.extensions.has("WEBGL_compressed_texture_s3tc")),
+    world = worldFor(mapId),
+    { props, height, water, ramps } = world,
+    terrain = ground(
+      q,
+      gl.extensions.has("WEBGL_compressed_texture_s3tc"),
+      mapId,
+    ),
     rand = random(184),
     v = new T.Object3D(),
     map = new Map(),
     groups = new Map(),
-    sky = atmosphere();
+    sky = atmosphere(mapId);
   root.add(terrain, sky);
   let fragments,
     closed = false,
@@ -42,7 +48,7 @@ export function arena(q, gl) {
   }
   for (const o of props) {
     const { x, z, w, h, d, type } = o,
-      y = height(x, z);
+      y = height(x, z, mapId);
     if (type === "pine") {
       draw("box", x, y + 2, z, 1, 6, 1, 0x483a2a);
       for (let j = 0; j < 4; j++)
@@ -54,7 +60,9 @@ export function arena(q, gl) {
           h * (0.57 - j * 0.094),
           h * 0.58,
           h * (0.57 - j * 0.094),
-          [0x1b352b, 0x294939, 0x3d5c3d, 0x547342][j],
+          (mapId === "alpine"
+            ? [0x203a39, 0x31504a, 0x526a61, 0x9ca9a4]
+            : [0x1b352b, 0x294939, 0x3d5c3d, 0x547342])[j],
         );
     } else if (type === "rock")
       draw(
@@ -65,7 +73,17 @@ export function arena(q, gl) {
         w,
         h * 1.33,
         d,
-        rand() > 0.5 ? 0x8b7462 : 0xa1967f,
+        mapId === "alpine"
+          ? rand() > 0.5
+            ? 0x8f999a
+            : 0xc2c5c1
+          : mapId === "blackglass"
+            ? rand() > 0.5
+              ? 0x3c3838
+              : 0x625148
+            : rand() > 0.5
+              ? 0x8b7462
+              : 0xa1967f,
       );
     else if (type === "crate")
       draw("crate", x, y + 0.76, z, w, h, d, 0xb67436, o.id);
@@ -100,8 +118,8 @@ export function arena(q, gl) {
       }
     }
   }
-  root.add(ridges());
-  const spin = roadside(root),
+  root.add(ridges(mapId));
+  const spin = roadside(root, mapId),
     skid = tracks(root);
   // Highway markers, roadside scrub and clusters of scree.
   for (let n = -960; n <= 960; n += 320)
@@ -110,7 +128,7 @@ export function arena(q, gl) {
         [n + 11, j],
         [j, n - 11],
       ]) {
-        const y = height(x, z);
+        const y = height(x, z, mapId);
         draw("box", x, y + 0.43, z, 0.24, 1.21, 0.24, 0x3b4343);
         draw("box", x, y + 1.08, z, 0.28, 0.23, 0.28, 0xff8922);
       }
@@ -119,7 +137,11 @@ export function arena(q, gl) {
   for (let i = 0; i < q * 900 + 640; i++) {
     const x = scatter() * 1920 - 960,
       z = scatter() * 1920 - 960;
-    if (Math.abs(x % 320) < 12 || Math.abs(z % 320) < 12 || water(x, z))
+    if (
+      Math.abs(x % 320) < 12 ||
+      Math.abs(z % 320) < 12 ||
+      water(x, z, mapId)
+    )
       continue;
     for (let j = 0; j < 3; j++) {
       const a = x + scatter() * 2,
@@ -128,12 +150,22 @@ export function arena(q, gl) {
       draw(
         "stone",
         a,
-        height(a, b),
+        height(a, b, mapId),
         b,
         w,
         w * (x < 0 ? 0.96 : 0.53),
         w * 0.8,
-        x < 0 ? 0x5c602d : 0x866e57,
+        mapId === "alpine"
+          ? x < 0
+            ? 0x72817e
+            : 0xb5b9b2
+          : mapId === "blackglass"
+            ? x < 0
+              ? 0x403f3e
+              : 0x79614f
+            : x < 0
+              ? 0x5c602d
+              : 0x866e57,
       );
     }
   }
@@ -212,8 +244,11 @@ export function arena(q, gl) {
     orange = metal(0xff7919),
     ramp = kit(rampsGroup, false);
   for (const { x, z } of ramps) {
-    const pitch = Math.atan2(2.88 + height(x, z - 6) - height(x, z + 6), 12);
-    const y = height(x, z) + 1.32;
+    const pitch = Math.atan2(
+      2.88 + height(x, z - 6, mapId) - height(x, z + 6, mapId),
+      12,
+    );
+    const y = height(x, z, mapId) + 1.32;
     ramp.box(deck, x, y, z, 7.2, 0.24, 12 / Math.cos(pitch), pitch);
     for (const side of [-1, 1]) {
       ramp.box(
@@ -369,7 +404,7 @@ export function arena(q, gl) {
     }
     for (const l of s.loot)
       if (dist(l, p) < 260) {
-        const y = height(l.x, l.z),
+        const y = height(l.x, l.z, mapId),
           c = lootColors[l.kind];
         put(
           loot,
@@ -387,7 +422,7 @@ export function arena(q, gl) {
     convoy.visible = s.event === 5;
     if ([5, 6].includes(s.event)) {
       const { x, z } = s.beacon,
-        y = height(x, z);
+        y = height(x, z, mapId);
       put(rays, x, y + 30, z, 2.21, 60, 2.21, 0xffcc52);
       convoy.position.set(x, y, z);
       convoy.rotation.y = pi / 2;
@@ -532,8 +567,12 @@ export function arena(q, gl) {
         continue;
       }
       obj.position.lerp(v.position.set(a.x, a.y + 0.063, a.z), k);
-      const slopeX = (height(a.x + 1, a.z) - height(a.x - 1, a.z)) * 0.5,
-        slopeZ = (height(a.x, a.z + 1) - height(a.x, a.z - 1)) * 0.5;
+      const slopeX =
+          (height(a.x + 1, a.z, mapId) - height(a.x - 1, a.z, mapId)) * 0.5,
+        slopeZ =
+          (height(a.x, a.z + 1, mapId) -
+            height(a.x, a.z - 1, mapId)) *
+          0.5;
       obj.rotation.order = "YXZ";
       obj.rotation.y += angle(pi - a.yaw - obj.rotation.y) * k;
       obj.rotation.x = slopeZ * Math.cos(a.yaw) - slopeX * Math.sin(a.yaw);
@@ -555,7 +594,16 @@ export function arena(q, gl) {
           z: a.z + Math.cos(a.yaw) * 2,
           y: a.y + 0.25,
           born: time,
-          c: a.hp < 45 ? 0x241d18 : water(a.x, a.z) ? 0xc2f1ff : 0xdbc3a1,
+          c:
+            a.hp < 45
+              ? 0x241d18
+              : water(a.x, a.z, mapId)
+                ? 0xc2f1ff
+                : mapId === "alpine"
+                  ? 0xd4dde0
+                  : mapId === "blackglass"
+                    ? 0x554843
+                    : 0xdbc3a1,
         });
     }
     while (dust.length && time - dust[0].born > 1) dust.shift();

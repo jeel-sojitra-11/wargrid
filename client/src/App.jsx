@@ -45,7 +45,7 @@ import {
   suggested,
   release,
 } from "./stores/session";
-import { cars, paints, guns, modes, shifts } from "../../shared/config";
+import { cars, paints, guns, modes, shifts, maps } from "../../shared/config";
 import { cleanName } from "../../shared/protocol";
 import Stage from "./game/core/Stage";
 import HUD from "./components/HUD";
@@ -178,7 +178,9 @@ function VehiclePicker() {
   );
 }
 function Lobby() {
-  const mode = useUI((s) => s.mode);
+  const { mode, settings } = useUI();
+  const selectedMap =
+    maps.find((candidate) => candidate.id === settings.map) || maps[0];
   return (
     <section className="playmenu">
       <Title />
@@ -192,6 +194,24 @@ function Lobby() {
         </div>
         <Modes />
       </div>
+      <label className="arena-select">
+        <Globe2 />
+        <span>
+          ARENA
+          <small>{selectedMap.description}</small>
+        </span>
+        <select
+          aria-label="Choose arena"
+          value={selectedMap.id}
+          onChange={(e) => save({ map: e.target.value })}
+        >
+          {maps.map((candidate) => (
+            <option key={candidate.id} value={candidate.id}>
+              {candidate.name}
+            </option>
+          ))}
+        </select>
+      </label>
       <button className="primary play" onClick={() => enter()}>
         <ChevronsRight size={35} strokeWidth={3} />
         Quick Play<small>›››</small>
@@ -546,6 +566,20 @@ function Modal() {
           <>
             <Modes />
             <label>
+              Arena
+              <select
+                aria-label="Room arena"
+                value={settings.map}
+                onChange={(e) => save({ map: e.target.value })}
+              >
+                {maps.map((candidate) => (
+                  <option key={candidate.id} value={candidate.id}>
+                    {candidate.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
               <input
                 type="checkbox"
                 checked={fast}
@@ -611,6 +645,7 @@ function Queue() {
               ? "Room " + r.code
               : "Matchmaking"}
         </h2>
+        {r && <p>ARENA · {maps.find((m) => m.id === r.map)?.name || maps[0].name}</p>}
         {r && (
           <>
             <div className="seats">

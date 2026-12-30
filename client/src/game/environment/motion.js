@@ -125,6 +125,13 @@ void main(){
  }
  #endif
  c*=1.08-dot(offset,offset)*vignette;
+ float luminance=dot(c,vec3(.2126,.7152,.0722));
+ c+=(vec3(.012,.006,-.006)-vec3(.008,.004,-.002)*(1.-smoothstep(.12,.78,luminance)));
+ c=(c-.5)*1.035+.5;
+ #ifdef FILM_GRAIN
+ float grain=fract(sin(dot(gl_FragCoord.xy+time*37.,vec2(12.9898,78.233)))*43758.5453)-.5;
+ c+=grain*.012;
+ #endif
  gl_FragColor=vec4(c,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>

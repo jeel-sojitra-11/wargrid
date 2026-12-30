@@ -32,7 +32,7 @@ export function service({
     origins.includes(o) ||
     (!prod &&
       (!o ||
-        /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+):(5173|4173|5267)$/.test(
+        /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+):(5173|4173|5267)$/.test(
           o,
         )));
   const app = express(),
@@ -107,6 +107,7 @@ export function service({
       m.socket?.emit("room", {
         code: r.private ? r.code : null,
         mode: r.mode,
+        map: r.map,
         members,
         host: i === 0,
         seconds: r.deadline
@@ -134,7 +135,7 @@ export function service({
   }
   function begin(r, user) {
     const id = r.members.indexOf(user);
-    user.socket?.emit("start", { id, people: roster(r.state) });
+    user.socket?.emit("start", { id, map: r.map, people: roster(r.state) });
     user.socket?.emit("state", snapshot(r.state, id, user.input?.seq || 0));
   }
   io.on("connection", (socket) => {
@@ -172,6 +173,7 @@ export function service({
             !a.starting &&
             !a.state &&
             a.mode === data.mode &&
+            a.map === data.map &&
             a.members.length < 16,
         );
       if (!r) {
@@ -184,6 +186,7 @@ export function service({
         r = {
           code,
           mode: data.mode,
+          map: data.map,
           private: priv,
           members: [],
           deadline: priv ? null : now() + wait,
@@ -264,6 +267,7 @@ export function service({
             } else {
               r.state = createGame({
                 mode: r.mode,
+                map: r.map,
                 people: r.members.map((m) => m.data),
                 duration: r.duration,
               });

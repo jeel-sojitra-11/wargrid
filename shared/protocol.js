@@ -1,4 +1,4 @@
-import { modes, cars, paints, clamp, blank, dist } from "./config.js";
+import { modes, cars, paints, maps, clamp, blank, dist } from "./config.js";
 export const cleanName = (name) =>
   typeof name === "string"
     ? name
@@ -9,6 +9,7 @@ export const cleanName = (name) =>
 export const validCode = (code) =>
   typeof code === "string" && /^[A-F0-9]{6}$/.test(code);
 export function selection(d) {
+  const map = d?.map ?? "foundry";
   if (
     !d ||
     typeof d.mode !== "string" ||
@@ -17,11 +18,13 @@ export function selection(d) {
     !cars[d.car] ||
     !Number.isInteger(d.color) ||
     !paints[d.color] ||
+    !maps.some((candidate) => candidate.id === map) ||
     !cleanName(d.name)
   )
     return null;
   return {
     mode: d.mode,
+    map,
     car: d.car,
     color: d.color,
     name: cleanName(d.name),
@@ -69,7 +72,8 @@ export function focus(s, id) {
         me;
 }
 export function snapshot(s, id, seq) {
-  const { tick, zone, event, shift, upcoming, winner, beacon, feed, mode } = s;
+  const { tick, zone, event, shift, upcoming, winner, beacon, feed, mode, map } =
+    s;
   const eye = focus(s, id);
   const local = (o) => dist(o, eye) < (event === 1 ? 130 : 350);
   return {
@@ -82,6 +86,7 @@ export function snapshot(s, id, seq) {
     beacon,
     feed,
     mode,
+    map,
     seq,
     players: s.players.map((p) =>
       fields
@@ -122,6 +127,7 @@ export function unpack(d, people) {
       drift: 0,
       travel: [0, 0, 0, 0],
       ...people[i],
+      map: d.map || "foundry",
       ...Object.fromEntries(row.map((v, j) => [fields[j], v])),
     })),
     shots: d.shots.map(([x, z, y, vx, vz, gun, id, by]) => ({

@@ -32,7 +32,7 @@ export function think(p, s, rand) {
     dir += Math.sin(t * 0.45 + p.id) > 0 ? 1.32 : -1.32;
   if (hurt && range < 40 && !unsafe) dir += 2;
   const probe = (a) =>
-    blocked(p.x + Math.sin(a) * 11, p.z - Math.cos(a) * 11, 3);
+    blocked(p.x + Math.sin(a) * 11, p.z - Math.cos(a) * 11, 3, s.map);
   if (probe(p.yaw)) dir = p.yaw + (probe(p.yaw + 1) ? -1.3 : 1.3);
   u.turn = clamp(angle(dir - p.yaw) * 1.8, -1, 1);
   u.gas = unsafe ? 0.96 : combat ? 0.51 : 0.74;

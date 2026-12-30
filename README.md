@@ -34,7 +34,7 @@ The browser harness uses Playwright with installed Chrome. To use installed Edge
 
 ## Playing
 
-- Choose **Solo**, **Duo** or **Squad**, then press **Quick Play**. Public arenas wait eight seconds, count down, and fill any remaining seats with labeled AI. Up to 16 drivers play. Players are grouped by arrival in teams of one, two or four. Friendly fire is disabled. The last surviving team wins.
+- Choose **Solo**, **Duo** or **Squad**, select Foundry Basin, Alpine Pass or Blackglass Coast, then press **Quick Play**. Public arenas wait eight seconds, count down, and fill any remaining seats with labeled AI. Up to 16 drivers play. Players are grouped by arrival in teams of one, two or four. Friendly fire is disabled. The last surviving team wins.
 - A private host can pick team size and the regular six-minute storm schedule or a three-minute rapid storm. Share the six-character code or invitation URL. The host starts the match. **Play again** from an online round enters a fresh public queue. Create a new private code for a private rematch.
 - Practice runs the same simulation in the browser with 15 bots and three difficulty choices. Settings pause practice. Online rounds continue while menus are open. Watch a teammate or remaining opponent after elimination, or exit immediately.
 - The cyan boundary damages vehicles outside it. The dashed circle previews the next contraction. The storm closes completely at the end of the schedule. A round can end much earlier. The compass faces north at zero. Open the map and click to place a shared team marker. Nearby contacts have red dots within 140 meters or 45 meters in a blackout.
@@ -55,7 +55,7 @@ On touchscreens use the steering pad, throttle, brake and action buttons. Drag t
 
 ## Implementation
 
-The React and Vite client uses Zustand, Tailwind, Three.js, React Three Fiber and Drei. It builds the environment and all eight vehicles from geometry and materials in client/src/game. The procedural model families share parts. Terrain uses a fixed seed and a two-kilometer square play area. Match seeds vary teams' starting positions, loot and events. The client and server share a 30 Hz handling model. Four wheel contacts sample terrain for spring travel. Damping, weight transfer, tire slip, surface grip, drift, airborne control, impact impulses and crash damage feed the simulation. Snapshots carry suspension state for input replay. Rapier runs the optional local debris physics on High and above.
+The React and Vite client uses Zustand, Tailwind, Three.js, React Three Fiber and Drei. It builds the environment and all eight vehicles from geometry and materials in client/src/game, with rounded body panels, clear-coated paint, detailed wheels and PBR glass. Three selectable biomes share the authoritative 30 Hz driving and combat simulation but use distinct terrain, road layouts, surfaces and obstacle fields. Each covers a two-kilometer square play area. Match seeds vary teams' starting positions, loot and events. Four wheel contacts sample map terrain for spring travel. Damping, weight transfer, tire slip, surface grip, drift, airborne control, impact impulses and crash damage feed the simulation. Snapshots carry suspension state for input replay. Rapier runs the optional local debris physics on High and above.
 
 The Node, Express and Socket.IO process in server/src owns all live matches. shared contains driving, combat, AI, map generation and protocol validation. The server simulates at 30 Hz, normally emitting 15 snapshots per second. Inputs include a sequence number and controls. Clients predict local movement, replay unacknowledged controls and smooth rendered positions and angles. Distant rivals are omitted from positional data outside a relevance radius. A stricter HUD radius controls map detection. The server resolves ammunition, collision, projectiles, pickups, zones and winners. All rooms are held in a single process. Scaling past one replica requires room routing and shared session infrastructure.
 
@@ -81,7 +81,7 @@ No deployment credentials are stored here. The source must be accessible to the 
 
 ## Troubleshooting
 
-- **Offline or reconnecting** — Check the health endpoint, exact allowed origin, build-time backend URL, WebSocket upgrade support and host limits. Sleeping services can take time to start. The client retries in the background.
+- **Offline or reconnecting** — Check the health endpoint, exact allowed origin, build-time backend URL, WebSocket upgrade support and host limits. The lobby reports the backend URL and connection error when matchmaking is unavailable. Set `VITE_SERVER_URL` to the backend origin when building a separately hosted client. Sleeping services can take time to start. The client retries in the background.
 - **Blank or slow scene** — Check WebGL 2 and hardware acceleration, then reduce quality. Browser context restoration reloads the app. Close extra game tabs on slower GPUs.
 - **Old build** — Close all tabs for this origin so a waiting service worker can activate. If necessary clear site storage and reopen online.
 - **Ports already in use** — Reuse the existing dev process or stop your own previous process. Changing the client port also requires an allowed origin on the backend.

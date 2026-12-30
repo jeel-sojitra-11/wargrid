@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { io } from "socket.io-client";
 import { createGame, tick } from "../../../shared/game.js";
 import { drive } from "../../../shared/drive.js";
-import { blank, clamp, angle, dt } from "../../../shared/config.js";
+import { blank, clamp, angle, dt, maps } from "../../../shared/config.js";
 import {
   unpack,
   cleanName,
@@ -43,6 +43,7 @@ export const useUI = create(() => ({
     name,
     car: 0,
     color: 0,
+    map: "foundry",
     stripe: true,
     lights: true,
     quality: suggested,
@@ -76,6 +77,7 @@ export function save(change) {
 }
 export const game = {
   state: null,
+  map: "foundry",
   people: [],
   input: blank(),
   keys: {},
@@ -112,12 +114,19 @@ async function connect() {
       method: "POST",
       signal: AbortSignal.timeout(6000),
     });
-    if (!res.ok) throw Error();
+    if (!res.ok) throw Error("session request returned HTTP " + res.status);
     token = (await res.json()).token;
     socket.auth = { token };
     socket.connect();
-  } catch {
-    set({ status: "Offline" });
+  } catch (error) {
+    set({
+      status: "Offline",
+      error:
+        "Cannot reach the game server at " +
+        url +
+        ". Start the server or set VITE_SERVER_URL to its public origin. " +
+        (error instanceof Error ? error.message : String(error)),
+    });
     retry = setTimeout(connect, 10000);
   }
 }
@@ -133,7 +142,10 @@ socket.on("disconnect", (reason) => {
   }
 });
 socket.on("connect_error", (e) => {
-  set({ status: "Offline" });
+  set({
+    status: "Offline",
+    error: "The game server rejected or lost the connection: " + e.message,
+  });
   if (!socket.active) {
     clearTimeout(retry);
     if (ui().online) home();
@@ -192,8 +204,9 @@ function start(me) {
     aiming: false,
   });
 }
-socket.on("start", ({ people, id }) => {
+socket.on("start", ({ people, id, map }) => {
   if (!ui().online) return;
+  game.map = map || "foundry";
   game.people = people;
   game.state = null;
   start(id);
@@ -238,6 +251,7 @@ export function home() {
 }
 export function enter(kind = "play", code = "", fast = false) {
   const { settings, mode } = ui();
+  const map = maps.find((candidate) => candidate.id === settings.map)?.id || maps[0].id;
   audio.activate();
   const player = {
     name: cleanName(settings.name) || name,
@@ -251,15 +265,21 @@ export function enter(kind = "play", code = "", fast = false) {
     game.state = createGame({
       people: [player],
       mode,
+      map,
       difficulty: settings.difficulty,
     });
+    game.map = game.state.map;
     start(0);
     return;
   }
   if (!socket.connected) {
     set({
       panel: "error",
-      error: "Server unavailable. Practice works offline.",
+      error:
+        ui().error ||
+        "Game server unavailable at " +
+          url +
+          ". Practice works offline; check the server URL and allowed origin.",
     });
     return;
   }
@@ -274,7 +294,14 @@ export function enter(kind = "play", code = "", fast = false) {
     map: false,
     board: false,
   });
-  socket.emit("enter", { kind, ...player, mode, code, fast });
+  socket.emit("enter", {
+    kind,
+    ...player,
+    mode,
+    map,
+    code,
+    fast,
+  });
 }
 export function launch() {
   socket.emit("launch");

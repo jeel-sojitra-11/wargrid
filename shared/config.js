@@ -164,6 +164,23 @@ export const shifts = [
   "Core rush",
 ];
 export const modes = { Solo: 1, Duo: 2, Squad: 4 };
+export const maps = [
+  {
+    id: "foundry",
+    name: "Foundry Basin",
+    description: "Dust, rail lines and refinery ruins",
+  },
+  {
+    id: "alpine",
+    name: "Alpine Pass",
+    description: "Snowbound peaks and slick ice",
+  },
+  {
+    id: "blackglass",
+    name: "Blackglass Coast",
+    description: "Basalt shores and a winding causeway",
+  },
+];
 export const blank = () => ({
   gas: 0,
   turn: 0,

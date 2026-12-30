@@ -54,6 +54,13 @@
 .zone div {
   color: #8dffc0;
 }
+.zone .map-name {
+  display: block;
+  margin-bottom: 0.2rem;
+  color: #a6dcf0;
+  font-size: 0.76rem;
+  letter-spacing: 0.11em;
+}
 .heading {
   left: 50%;
   transform: translateX(-50%);

@@ -1,12 +1,18 @@
 import * as T from "three";
 import { random } from "../../../../shared/config.js";
-import { height, road, water, river } from "../../../../shared/world.js";
+import { height, water, river } from "../../../../shared/world.js";
 import { kit, batch, metal } from "../vehicles/model.js";
 
 // Unbroken horizon outside the driveable square. Two overlapping ridges
 // vary independently to avoid mirrored peaks when viewed from a corner.
-export function ridges() {
+export function ridges(mapId = "foundry") {
   const group = new T.Group();
+  const palette =
+    mapId === "alpine"
+      ? [0x586873, 0xd1d8d8]
+      : mapId === "blackglass"
+        ? [0x302e31, 0x816452]
+        : [0x685b4f, 0xada294];
   for (let ring = 0; ring < 2; ring++) {
     const rng = random(501 + ring),
       g = new T.PlaneGeometry(1, 1, 672, 17);
@@ -32,8 +38,8 @@ export function ridges() {
         23;
       p.setXYZ(i, a * radius, h, b * radius);
       colors.push(
-        ...new T.Color(0x685b4f)
-          .lerp(new T.Color(0xada294), 0.37 + rng() * 0.32)
+        ...new T.Color(palette[0])
+          .lerp(new T.Color(palette[1]), 0.37 + rng() * 0.32)
           .multiplyScalar(0.71 + Math.sin(h * 0.39) * 0.075)
           .toArray(),
       );
@@ -53,7 +59,7 @@ export function ridges() {
   }
   return group;
 }
-export function roadside(root) {
+export function roadside(root, mapId = "foundry") {
   const towers = new T.Group(),
     m = kit(towers, false),
     dark = metal(0x41464b),
@@ -64,7 +70,7 @@ export function roadside(root) {
     for (let i = 0; i < 6; i++) {
       const x = side * (1010 + 35 * Math.sin(i * 4)),
         z = i * 155 - 475;
-      const y = height(x, z);
+      const       y = height(x, z, mapId);
       m.cyl(zinc, x, y + 28, z, 1.49, 65);
       m.box(dark, x, y + 60, z, 4, 3.6, 6);
       for (let j = 0; j < 3; j++) m.cyl(stripe, x, y + 4 + j * 3, z, 1.54, 1.6);
@@ -105,15 +111,20 @@ export function roadside(root) {
       root.add(rotor);
     }
   for (let z = -960; z <= 960; z += 320) {
-    const x = river(z);
+    const x = river(z, mapId);
     for (const side of [-1, 1]) {
       for (let i = -4; i <= 4; i++) {
         const a = x + i * 8,
           b = z + side * 10.6,
-          h = height(a, b);
+          h = height(a, b, mapId);
         m.box(dark, a, h + 0.55, b, 0.26, 1.22, 0.24);
         m.box(stripe, a, h + 1.15, b, 0.29, 0.17, 0.26);
-        m.rod(zinc, [a, h + 1, b], [a + 8, height(a + 8, b) + 1, b], 0.098);
+        m.rod(
+          zinc,
+          [a, h + 1, b],
+          [a + 8, height(a + 8, b, mapId) + 1, b],
+          0.098,
+        );
       }
     }
   }
@@ -151,7 +162,7 @@ export function tracks(root) {
       p.airborne ||
       Math.abs(p.speed) < 5 ||
       (!p.drift && Math.abs(p.slip) < 6) ||
-      water(p.x, p.z)
+      water(p.x, p.z, p.map)
     ) {
       last = null;
       return;
@@ -166,8 +177,8 @@ export function tracks(root) {
         z0 = prev.z + dir * Math.sin(prev.a);
       const x1 = x + dir * Math.cos(p.yaw),
         z1 = z + dir * Math.sin(p.yaw);
-      const y0 = height(x0, z0),
-        y1 = height(x1, z1);
+      const       y0 = height(x0, z0, p.map),
+      y1 = height(x1, z1, p.map);
       scratch.position.set((x0 + x1) / 2, (y0 + y1) / 2 + 0.045, (z0 + z1) / 2);
       scratch.lookAt(x1, y1 + 0.045, z1);
       scratch.scale.z = Math.hypot(x1 - x0, z1 - z0, y1 - y0) + 0.05;

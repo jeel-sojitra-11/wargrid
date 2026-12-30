@@ -3,14 +3,15 @@ import { height, road, water, nearby, rampHeight } from "./world.js";
 // Four contact patches, in front-left, front-right, rear-left, rear-right order.
 // Wheel travel and loads feed the tire forces before integration.
 export function contact(p) {
-  const c = cars[p.car],
+  const map = p.map || "foundry",
+    c = cars[p.car],
     half = c.mass > 1.8 ? 2.12 : 1.72;
   const sin = Math.sin(p.yaw),
     cos = Math.cos(p.yaw);
-  const floor = height(p.x, p.z),
-    center = floor + rampHeight(p.x, p.z);
-  const slopeX = (height(p.x + 1, p.z) - height(p.x - 1, p.z)) * 0.5;
-  const slopeZ = (height(p.x, p.z + 1) - height(p.x, p.z - 1)) * 0.5;
+  const floor = height(p.x, p.z, map),
+    center = floor + rampHeight(p.x, p.z, map);
+  const slopeX = (height(p.x + 1, p.z, map) - height(p.x - 1, p.z, map)) * 0.5;
+  const slopeZ = (height(p.x, p.z + 1, map) - height(p.x, p.z - 1, map)) * 0.5;
   let grip = 0,
     grounded = 0,
     front = 0,
@@ -21,8 +22,8 @@ export function contact(p) {
       side = i % 2 ? 1 : -1;
     const x = p.x + sin * half * end + cos * side,
       z = p.z - cos * half * end + sin * side;
-    const y = height(x, z),
-      surface = y + rampHeight(x, z);
+    const y = height(x, z, map),
+      surface = y + rampHeight(x, z, map);
     const plane = center + (x - p.x) * slopeX + (z - p.z) * slopeZ;
     const compression = clamp(
       surface -
@@ -35,9 +36,9 @@ export function contact(p) {
       0.24,
     );
     const load = clamp(1 + compression * 3.9 - p.bounce * 0.085, 0, 2);
-    const mu = road(x, z)
+    const mu = road(x, z, map)
       ? 1.12
-      : water(x, z)
+      : water(x, z, map)
         ? p.car === 6
           ? 0.96
           : 0.43
@@ -87,9 +88,10 @@ export function collide(a, b) {
   return closing;
 }
 export function drive(p, u, event, broken) {
-  const c = cars[p.car],
-    wet = water(p.x, p.z),
-    paved = road(p.x, p.z);
+  const map = p.map || "foundry",
+    c = cars[p.car],
+    wet = water(p.x, p.z, map),
+    paved = road(p.x, p.z, map);
   const tire = contact(p);
   const thrust =
     (u.boost && p.boost > 0 && u.gas > 0) ||
@@ -143,12 +145,12 @@ export function drive(p, u, event, broken) {
   p.spin = forward;
   p.airborne = tire.grounded === 0 ? 1 : 0;
   p.drift = u.slide ? 1 : 0;
-  const oldRamp = rampHeight(p.x, p.z);
+  const oldRamp = rampHeight(p.x, p.z, map);
   p.x = clamp(p.x + p.vx * dt, -995, 995);
   p.z = clamp(p.z + p.vz * dt, -995, 995);
   let hit = 0;
-  const ramp = rampHeight(p.x, p.z),
-    floor = height(p.x, p.z) + ramp;
+  const ramp = rampHeight(p.x, p.z, map),
+    floor = height(p.x, p.z, map) + ramp;
   if (oldRamp > 2.1 && !ramp && p.vz < -8 && p.y - floor < 3.4)
     p.vy = Math.max(p.vy, -p.vz * 0.28);
   p.vy -= dt * (event === 0 ? 4 : 24);
@@ -159,7 +161,7 @@ export function drive(p, u, event, broken) {
     p.vy = clamp((floor - p.y) / dt - 1, 0, 12);
     p.y = floor;
   }
-  for (const o of nearby(p.x, p.z)) {
+  for (const o of nearby(p.x, p.z, map)) {
     if (broken.has(o.id) || p.y > floor + o.h) continue;
     const dx = p.x - o.x,
       dz = p.z - o.z,

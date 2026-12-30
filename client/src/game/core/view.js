@@ -1,22 +1,45 @@
 import * as T from "three";
-import { height, props, road, water } from "../../../../shared/world.js";
+import { height, water, worldFor } from "../../../../shared/world.js";
 import { angle, clamp } from "../../../../shared/config.js";
 import { gravel } from "../environment/materials";
-export function ground(q, compressed) {
+export function ground(q, compressed, mapId = "foundry") {
   const segments = [174, 236, 320, 400, 480][q];
   const g = new T.PlaneGeometry(2048, 2048, segments, segments).rotateX(
     -Math.PI / 2,
   );
   const a = g.attributes.position,
-    c = [];
+    c = [],
+    roadField =
+      mapId === "alpine"
+        ? "min(min(abs(p.x-235.*sin(p.y/275.)-55.*sin(p.y/97.)),abs(p.y-200.*sin(p.x/310.))),min(lane.x,lane.y))"
+        : mapId === "blackglass"
+          ? "min(min(abs(length(p)-470.),abs(p.x-250.*sin(p.y/320.)-45.)),min(lane.x,lane.y))"
+          : "min(lane.x,lane.y)",
+    riverField =
+      mapId === "alpine"
+        ? "405.+78.*sin(p.y/205.)+.085*p.y"
+        : mapId === "blackglass"
+          ? "-470.+46.*sin(p.y/178.)-.055*p.y"
+          : "-475.+32.*sin(p.y/135.)";
   for (let i = 0; i < a.count; i++) {
     const x = a.getX(i),
       z = a.getZ(i);
-    a.setY(i, height(x, z));
-    const col = new T.Color(0xb88757).lerp(
-      new T.Color(0x69704a),
-      clamp((-x - 120) / 100 + 0.21 * Math.sin(z * 0.05), 0, 1),
-    );
+    a.setY(i, height(x, z, mapId));
+    const col =
+      mapId === "alpine"
+        ? new T.Color(0xc2c9c8).lerp(
+            new T.Color(0x596a66),
+            clamp((x + 410) / 560 + 0.13 * Math.sin(z * 0.035), 0, 1),
+          )
+        : mapId === "blackglass"
+          ? new T.Color(0x514a46).lerp(
+              new T.Color(0x77705f),
+              clamp((-x - 200) / 510 + 0.12 * Math.sin(z * 0.043), 0, 1),
+            )
+          : new T.Color(0xb88757).lerp(
+              new T.Color(0x69704a),
+              clamp((-x - 120) / 100 + 0.21 * Math.sin(z * 0.05), 0, 1),
+            );
     c.push(
       ...col
         .multiplyScalar(
@@ -37,7 +60,7 @@ export function ground(q, compressed) {
   m.userData.rain = { value: 0 };
   const grit = gravel(compressed, q >= 2 ? 512 : 256);
   m.material.addEventListener("dispose", () => grit.dispose());
-  m.material.customProgramCacheKey = () => "asphalt" + q;
+  m.material.customProgramCacheKey = () => "asphalt" + q + mapId;
   m.material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = m.userData.time;
     shader.uniforms.grit = { value: grit };
@@ -57,7 +80,7 @@ export function ground(q, compressed) {
  #include <color_fragment>
  vec2 p=vLand.xz;
  vec2 lane=abs(mod(p+160.,320.)-160.);
- float d=min(lane.x,lane.y);
+ float d=${roadField};
  vec2 dirtUV=p*.22;
  vec3 sight=normalize(cameraPosition-vLand);
  float rangeToEye=length(cameraPosition-vLand);
@@ -75,7 +98,7 @@ export function ground(q, compressed) {
  }
  float grain=texture2D(grit,dirtUV).r;
  float macro=texture2D(grit,p*.028).r;
- bool stream=abs(p.x+475.-32.*sin(p.y/135.))<26.&&d>=10.;
+ bool stream=abs(p.x-(${riverField}))<26.&&d>=10.;
  vec2 waves=vec2(sin(p.x*2.4+p.y+uTime*3.),cos(p.y*4.+p.x*.5-uTime*1.7));
  float ripple=sin(length(fract(p*.75)-.5)*44.-uTime*9.)*rain;
  if(d<10.){
@@ -88,7 +111,13 @@ export function ground(q, compressed) {
  if(d>9.1)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.24,.18,.11),smoothstep(9.1,10.,d+grain*.6));
  diffuseColor.rgb*=.72+.55*grain-.25*rain;
  }else if(stream){
- diffuseColor.rgb=vec3(.018,.123,.166)+.016*(waves.x+waves.y+ripple)+.05*grain;
+ ${
+   mapId === "alpine"
+     ? "diffuseColor.rgb=vec3(.23,.38,.42)+.035*(waves.x+waves.y+ripple)+.04*grain;"
+     : mapId === "blackglass"
+       ? "diffuseColor.rgb=vec3(.045,.12,.14)+.025*(waves.x+waves.y+ripple)+.04*grain;"
+       : "diffuseColor.rgb=vec3(.018,.123,.166)+.016*(waves.x+waves.y+ripple)+.05*grain;"
+ }
  }else{
  float detail=sin(p.x*2.2+sin(p.y*1.6))*cos(p.y*1.9+sin(p.x*3.27));
  float variation=sin(p.x*.42+sin(p.y*.58))*sin(p.y*.22+sin(p.x*.06));
@@ -117,6 +146,7 @@ export function ground(q, compressed) {
   return m;
 }
 export function cameraStep(camera, p, cam, settings, zoom, delta, orbit) {
+  const world = worldFor(p.map);
   const yaw = cam === 1 ? p.aim : (orbit ?? p.yaw);
   const f = new T.Vector3(Math.sin(yaw), 0, -Math.cos(yaw)),
     pos = new T.Vector3(p.x, p.y + 1.5, p.z);
@@ -124,9 +154,9 @@ export function cameraStep(camera, p, cam, settings, zoom, delta, orbit) {
     .clone()
     .addScaledVector(f, cam === 1 ? 1.1 : cam === 2 ? -3 : zoom ? -6 : -10);
   eye.y += cam === 1 ? 0.54 : cam === 2 ? 57 : zoom ? 1.5 : 3.85;
-  eye.y = Math.max(eye.y, height(eye.x, eye.z) + 1);
+  eye.y = Math.max(eye.y, height(eye.x, eye.z, p.map) + 1);
   if (cam === 0)
-    for (const o of props) {
+    for (const o of world.props) {
       if (Math.abs(o.x - p.x) > 24 || Math.abs(o.z - p.z) > 24) continue;
       for (let t = 0.2; t <= 1; t += 0.1)
         if (
