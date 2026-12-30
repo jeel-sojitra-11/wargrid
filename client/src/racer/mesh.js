@@ -1,3 +1,4 @@
+import { coachwork, alloyWheel } from "./coachwork";
 import * as T from "three/webgpu";
 import { paint, halo } from "./art";
 export const box = new T.BoxGeometry(),
@@ -274,11 +275,13 @@ const finishes = {
   tire: [0.04, 0.86],
   copper: [0.86, 0.22],
 };
-export function car(parent, lib, model, paintColor) {
+export function car(parent, lib, spec, paintColor) {
+  const model = spec.id,
+    L = spec.length / 2;
   const root = group(parent),
     shell = group(root);
   const concept = model === "aurora";
-  const geometry = lib[model].clone(),
+  const geometry = concept ? lib.aurora.clone() : coachwork(spec),
     materials = [];
   let paintMat, brakeMat;
   for (const [key, [first, count]] of Object.entries(geometry.userData.parts)) {
@@ -322,22 +325,29 @@ export function car(parent, lib, model, paintColor) {
   }
   mesh(shell, geometry, materials);
   const wheels = [];
+  const wheelGeo = concept ? lib.turbine : alloyWheel(spec);
   const tireMat = new T.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.54,
     metalness: 0.33,
   });
   for (const side of [-1, 1])
-    for (const z of [-1.39, 1.45]) {
+    for (const z of concept ? [-1.39, 1.45] : [-spec.base / 2, spec.base / 2]) {
       const wheel = mesh(
         root,
-        lib[concept ? "turbine" : "wheel"],
+        wheelGeo,
         tireMat,
-        side * (concept ? (z > 0 ? 0.967 : 0.941) : z > 0 ? 0.892 : 0.856),
+        side * (concept ? (z > 0 ? 0.967 : 0.941) : spec.track),
         0.367,
         z,
       );
-      wheel.scale.x = side;
+      if (concept) wheel.scale.x = side;
+      else
+        wheel.scale.set(
+          (side * spec.radius) / 0.443,
+          spec.radius / 0.364,
+          spec.radius / 0.364,
+        );
       wheel.layers.set(1);
       wheels.push(wheel);
     }
@@ -347,8 +357,8 @@ export function car(parent, lib, model, paintColor) {
       p.fillRect(0, 0, w, h);
       p.fillStyle = "#eee9dc";
       p.textAlign = "center";
-      p.font = "bold 46px Arial";
-      p.fillText("APEX DRIVE", 160, 82, 286);
+      p.font = "bold 52px Arial";
+      p.fillText("A U R O R A", 160, 83, 280);
       return;
     }
     p.fillStyle = "#fdebd1";
@@ -358,7 +368,14 @@ export function car(parent, lib, model, paintColor) {
     p.font = 'bold 33px "Yu Gothic", sans-serif';
     p.fillText("品川  ３３０", 160, 36);
     p.font = "bold 91px Arial";
-    p.fillText("86-04", 168, 116);
+    const number = model.includes("86")
+      ? "86-04"
+      : Math.round(spec.base * 1373).toString();
+    p.fillText(
+      number.length === 4 ? number.slice(0, 2) + "-" + number.slice(2) : number,
+      168,
+      116,
+    );
     p.font = 'bold 37px "Yu Gothic", sans-serif';
     p.fillText("な", 24, 96);
   });
@@ -367,8 +384,8 @@ export function car(parent, lib, model, paintColor) {
     quad,
     new T.MeshBasicMaterial({ map: plate }),
     0,
-    concept ? 0.417 : 0.486,
-    concept ? 2.481 : 2.312,
+    concept ? 0.417 : 0.499,
+    concept ? 2.481 : L + 0.059,
   ).scale.set(0.484, concept ? 0.145 : 0.192, 1);
   const occlusion = paint(128, 256, (p) => {
     p.fillStyle = "#01020b";
@@ -382,7 +399,7 @@ export function car(parent, lib, model, paintColor) {
     depthWrite: false,
     opacity: 0.92,
   });
-  ground(root, shade, 3.21, 5.9);
+  ground(root, shade, spec.width * 1.5, spec.length * 1.23);
   const glow = new T.MeshBasicMaterial({
     color: 0xff1029,
     map: lightMap,
@@ -391,17 +408,28 @@ export function car(parent, lib, model, paintColor) {
     blending: T.AdditiveBlending,
   });
   for (const s of [-1, 1]) {
-    mesh(shell, quad, glow, s * 0.61, 0.746, concept ? 2.53 : 2.345).scale.set(
-      1.91,
-      0.79,
-      1,
+    mesh(
+      shell,
+      quad,
+      glow,
+      s * 0.61,
+      concept ? 0.746 : spec.deck - 0.183,
+      concept ? 2.53 : L + 0.077,
+    ).scale.set(1.91, 0.79, 1);
+    ground(root, glow, 1.3, 3.9, s * 0.62, L, 0.03);
+    const lamp = ground(
+      root,
+      flare.clone(),
+      5.2,
+      16.5,
+      s * 0.73,
+      -L - 3.15,
+      0.036,
     );
-    ground(root, glow, 1.3, 3.9, s * 0.692, 2.276, 0.03);
-    const lamp = ground(root, flare.clone(), 5.2, 16.5, s * 0.809, -5.6, 0.036);
     lamp.material.color.set(0xc9f3ff);
     lamp.material.opacity = 0.5;
   }
-  // Match the exhaust outlets on the V12, twin-pipe GT and quad-pipe RS.
+  // Each plume originates at the corresponding tailpipe.
   const flameGeo = new T.ConeGeometry(
     concept ? 0.066 : 0.057,
     0.88,
@@ -442,16 +470,19 @@ export function car(parent, lib, model, paintColor) {
   nitroGroundMat.color.set(0x28c8ff);
   nitroGroundMat.opacity = 0;
   const flames = [];
-  const exZ = concept ? 2.467 : 2.375;
-  const exY = concept ? 0.371 : 0.333;
-  const outlets = concept ? [0.778] : model === "rs" ? [0.474, 0.619] : [0.586];
-  for (const s of [-1, 1])
-    for (const exX of outlets) {
-      const outer = mesh(shell, flameGeo, outerFlameMat, s * exX, exY, exZ);
-      const core = mesh(shell, flameGeo, coreFlameMat, s * exX, exY, exZ);
-      core.scale.set(0.55, 0.55, 0.62);
-      flames.push({ outer, core });
-    }
+  const exZ = concept ? 2.467 : L + 0.09;
+  const exY = concept ? 0.371 : 0.273;
+  for (const exX of spec.pipe) {
+    const outletZ = concept
+      ? exZ
+      : exZ -
+        (spec.round ? 0.256 : spec.boxy ? 0.131 : 0.192) *
+          (exX / (spec.width / 2)) ** 4;
+    const outer = mesh(shell, flameGeo, outerFlameMat, exX, exY, outletZ);
+    const core = mesh(shell, flameGeo, coreFlameMat, exX, exY, outletZ);
+    core.scale.set(0.55, 0.55, 0.62);
+    flames.push({ outer, core });
+  }
   const nitroGlow = ground(root, nitroGroundMat, 3.6, 7.2, 0, exZ + 1.4, 0.04);
   return {
     root,
@@ -462,15 +493,15 @@ export function car(parent, lib, model, paintColor) {
       shell.rotation.set(c.pitch, 0, c.roll);
       shell.position.y = c.heave;
       wheels.forEach((wheel, i) => {
-        wheel.position.y = (concept ? 0.383 : 0.367) + c.wheels[i].ground;
+        wheel.position.y = spec.radius + c.wheels[i].ground;
         wheel.rotation.set(
-          -c.travel / (concept ? 0.381 : 0.364),
+          -c.travel / spec.radius,
           wheel.position.z < 0 ? -c.steer : 0,
           0,
           "YXZ",
         );
       });
-      glow.opacity = c.brake ? 1.95 : concept ? 0.72 : 1.12;
+      glow.opacity = c.brake ? 1.8 : concept ? 0.72 : 0.58;
       brakeMat.color.set(c.brake ? 0xff8777 : 0xff2836).multiplyScalar(2.65);
       const bp = c.boostPower || 0;
       const flicker = 0.88 + Math.sin(performance.now() * 0.057) * 0.12;

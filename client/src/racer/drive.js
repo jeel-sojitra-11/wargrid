@@ -127,7 +127,7 @@ export function spawn(x = -2.62, z = 44) {
 }
 // Linear corner springs support a quarter of the sprung mass. Tire contacts
 // sample the same road profile in both directions, including bridge joints.
-function suspension(c, longitudinal, lateral, dt) {
+function suspension(c, longitudinal, lateral, dt, spec) {
   const f = Math.sin(c.yaw),
     g = Math.cos(c.yaw),
     mass = 323;
@@ -136,8 +136,8 @@ function suspension(c, longitudinal, lateral, dt) {
     roll = 0;
   for (let i = 0; i < 4; i++) {
     const w = c.wheels[i],
-      x = i < 2 ? -0.86 : 0.86,
-      z = i % 2 ? 1.45 : -1.39;
+      x = (i < 2 ? -1 : 1) * (spec?.track ?? 0.86),
+      z = ((i % 2 ? 1 : -1) * (spec?.base ?? 2.84)) / 2;
     const X = c.x + x * g - z * f,
       Z = c.z + x * f + z * g;
     const joint = Math.abs(Math.abs(X - nearestCanal(X)) - 34);
@@ -148,7 +148,8 @@ function suspension(c, longitudinal, lateral, dt) {
     const weight =
       mass *
       0.47 *
-      ((longitudinal * Math.sign(z)) / 2.84 - (lateral * Math.sign(x)) / 1.72);
+      ((longitudinal * Math.sign(z)) / (spec?.base ?? 2.84) -
+        (lateral * Math.sign(x)) / (2 * (spec?.track ?? 0.86)));
     const force = (w.ground - w.travel) * 37600 - w.velocity * 4250 - weight;
     w.velocity += (dt * force) / mass;
     w.travel = clamp(w.travel + w.velocity * dt, -0.104, 0.104);
@@ -157,8 +158,8 @@ function suspension(c, longitudinal, lateral, dt) {
     roll += w.travel * Math.sign(x);
   }
   c.heave = lift * 0.25;
-  c.pitch = pitch / (2 * 2.84);
-  c.roll = roll / (2 * 1.72);
+  c.pitch = pitch / (2 * (spec?.base ?? 2.84));
+  c.roll = roll / (4 * (spec?.track ?? 0.86));
 }
 // Two contact circles against the rounded corners of each city block.
 function constrain(c) {
@@ -194,7 +195,7 @@ function constrain(c) {
   }
 }
 const gears = [19, 31, 44, 58, 74, 96];
-export function drive(c, input, wet, gt = false, dt = step) {
+export function drive(c, input, wet, spec, dt = step) {
   const speed = Math.abs(c.v);
   const digital = Number(!!input.right) - Number(!!input.left);
   const rawSteer = digital || clamp(input.steer || 0, -1, 1);
@@ -242,7 +243,7 @@ export function drive(c, input, wet, gt = false, dt = step) {
     c.boost = Math.min(100, c.boost + recharge * dt);
   }
   c.boostPower = damp(c.boostPower, c.boosting ? 1 : 0, c.boosting ? 9 : 7, dt);
-  const traction = (gt ? 1.09 : 1.04) * (1 - wet * 0.128);
+  const traction = (spec?.grip ?? 1.04) * (1 - wet * 0.128);
   const brakeForce = braking
     ? 16.4 * (c.v < 0 ? forward : brake) * traction
     : input.drift
@@ -250,9 +251,9 @@ export function drive(c, input, wet, gt = false, dt = step) {
       : gas
         ? 0
         : 1.32;
-  const baseAccel = gt ? 10.6 : 13.1;
-  const boostAccel = c.boostPower * (gt ? 11 : 12.8);
-  const topSpeed = (gt ? 75 : 85) + c.boostPower * 19;
+  const baseAccel = spec?.accel ?? 13.1;
+  const boostAccel = c.boostPower * (6.25 + baseAccel * 0.5);
+  const topSpeed = (spec?.limit ?? 85) + c.boostPower * 19;
   const accel =
     throttle *
       (throttle < 0 ? 6.2 : (baseAccel + boostAccel) / (1 + speed * 0.0155)) -
@@ -263,15 +264,19 @@ export function drive(c, input, wet, gt = false, dt = step) {
   c.v -= clamp(c.v, -brakeForce * dt, brakeForce * dt);
   // Axle slip angles with a low-speed kinematic blend and stabilized handbrake drift.
   const blend = clamp((speed - 2) / 5, 0, 1);
+  const base = spec?.base ?? 2.84;
+  const frontArm = base * 0.49,
+    rearArm = base - frontArm;
   const front =
     c.steer * Math.sign(c.v) -
-    Math.atan2(c.lat + c.spin * 1.39, Math.max(3, speed));
-  const rear = -Math.atan2(c.lat - c.spin * 1.45, Math.max(3, speed));
+    Math.atan2(c.lat + c.spin * frontArm, Math.max(3, speed));
+  const rear = -Math.atan2(c.lat - c.spin * rearArm, Math.max(3, speed));
   const ff = 8.45 * traction * Math.tanh(front * 9.2),
     fr = (input.drift ? 3.1 : 8.95) * traction * Math.tanh(rear * 10);
-  const yawRate = (c.v * Math.tan(c.steer)) / 2.84;
+  const yawRate = (c.v * Math.tan(c.steer)) / base;
   c.spin +=
-    ((ff * 1.39 - fr * 1.45) / 1.85 - c.spin * (input.drift ? 1.18 : 0.62)) *
+    ((ff * frontArm - fr * rearArm) / 1.85 -
+      c.spin * (input.drift ? 1.18 : 0.62)) *
     dt *
     blend;
   c.spin = damp(
@@ -294,7 +299,7 @@ export function drive(c, input, wet, gt = false, dt = step) {
   c.travel += c.v * dt;
   c.impact *= Math.exp(-dt * 8.5);
   constrain(c);
-  suspension(c, accel - Math.sign(c.v) * brakeForce, lateral, dt);
+  suspension(c, accel - Math.sign(c.v) * brakeForce, lateral, dt, spec);
   let g = Math.max(1, c.gear);
   if (speed > gears[g - 1] && g < 6) g++;
   if (g > 1 && speed < gears[g - 2] * 0.84) g--;
@@ -381,7 +386,7 @@ export class World {
       { yaw: q.dir },
     );
   }
-  update(input, wet, gt, dt = step) {
+  update(input, wet, spec, dt = step) {
     if (this.mode === "grid") {
       this.timer -= dt;
       if (this.timer <= 0) this.mode = "race";
@@ -389,7 +394,7 @@ export class World {
     }
     if (this.mode === "result") return;
     const c = this.car;
-    drive(c, input, wet, gt, dt);
+    drive(c, input, wet, spec, dt);
     for (const a of this.traffic) {
       const key = a.axis ? "x" : "z",
         dir = a.axis ? -a.sign : a.sign;

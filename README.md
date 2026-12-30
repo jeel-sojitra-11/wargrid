@@ -1,4 +1,4 @@
-# NIGHTSHIFT
+# APEX DRIVE
 
 ![Nightshift running in Edge with WebGPU](art/nightshift.jpg)
 
@@ -6,7 +6,7 @@ The default page launches a single-player Three.js street racer. Use Node.js 24,
 
 Start in Mirai Bay and drive as far as you like in any direction. Press **Enter** to take on three AI rivals in Bayside 12K, an 11.9 km endurance race through 13 checkpoints. Open the map and select the race name to switch to Shinjuku Rush, River Express or Midnight Loop. Follow the yellow line, brake for corners, and pass through the gates in order. The fastest time for each course is saved on the device.
 
-The [Aurora V12](art/aurora.jpg) is the default car. Open the garage while free roaming to choose a paint finish or switch to the Kaze RS or Sora GT. Each model keeps its own paint until you reload.
+The [Aurora V12](art/aurora.jpg) is the only playable car in free roam and races. It starts in pearl white. Choose a paint color in the pause menu to save it on this device.
 
 | Control | Action |
 | --- | --- |
@@ -19,7 +19,7 @@ The [Aurora V12](art/aurora.jpg) is the default car. Open the garage while free 
 | Drag the view | Orbit the car in either chase view |
 | M or minimap | City map and course selection |
 | R | Return to the start or last checkpoint |
-| Escape or P | Pause, garage, paint, audio, weather and graphics |
+| Escape or P | Pause, paint, audio, weather and graphics |
 | H | Hide or show the HUD |
 
 On touchscreens, hold Boost to accelerate and slide between the steering buttons to change direction. On a standard gamepad, steer with the left stick, accelerate with RT, brake or reverse with LT, boost with A or LB, and use B or X for the handbrake. To find the waterfall from the start, follow the canal north for three intersections and look east. The garden shrines are in the green blocks on the map.

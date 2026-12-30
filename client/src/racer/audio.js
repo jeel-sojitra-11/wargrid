@@ -1,3 +1,4 @@
+import { fleet } from "./fleet";
 // Four-stroke pulse train, gear whine, band-limited road noise and transient impacts.
 export function motor() {
   let ctx,
@@ -82,8 +83,7 @@ export function motor() {
     ramp(main.gain, s.sound && !s.paused ? 0.41 : 0);
     const rpm = c.rpm + Math.sin(t * 25) * 12,
       hz = rpm / 60;
-    // Six combustion pulses per crank revolution on the four-stroke V12.
-    const order = s.model === 0 ? 6 : 3;
+    const order = fleet[s.model].pulses;
     ramp(rotor.frequency, hz * order);
     ramp(sub.frequency, (hz * order) / 2);
     ramp(gear.frequency, hz * order * 2);

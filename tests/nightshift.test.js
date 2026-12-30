@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { fleet } from "../client/src/racer/fleet.js";
 import { createView } from "../client/src/racer/stream.js";
 import {
   World,
@@ -65,23 +66,23 @@ test("automatic gearbox, braking to a stop, reversing", () => {
   assert.ok(c.v < 0 && c.gear === -1);
 });
 test("boost launches, fades smoothly, and waits for reserve after depletion", () => {
-  for (const gt of [false, true]) {
+  for (const spec of fleet) {
     const boosted = spawn(),
       standard = spawn();
     for (let i = 0; i < 240; i++) {
-      drive(boosted, { boost: true }, 0, gt);
-      drive(standard, { go: true }, 0, gt);
+      drive(boosted, { boost: true }, 0, spec);
+      drive(standard, { go: true }, 0, spec);
     }
     assert.ok(boosted.v > standard.v * 1.4);
-    for (let i = 0; i < 300; i++) drive(boosted, { boost: true }, 0, gt);
+    for (let i = 0; i < 300; i++) drive(boosted, { boost: true }, 0, spec);
     assert.ok(boosted.boostEmpty && !boosted.boosting && boosted.boost < 20);
-    for (let i = 0; i < 250; i++) drive(boosted, { go: true }, 0, gt);
-    drive(boosted, { boost: true }, 0, gt);
+    for (let i = 0; i < 250; i++) drive(boosted, { go: true }, 0, spec);
+    drive(boosted, { boost: true }, 0, spec);
     assert.ok(boosted.boosting);
     Object.assign(boosted, { v: 93, boostPower: 1 });
     for (let i = 0; i < 45; i++) {
       const speed = boosted.v;
-      drive(boosted, { go: true }, 0, gt);
+      drive(boosted, { go: true }, 0, spec);
       assert.ok(speed - boosted.v < 0.08);
     }
   }

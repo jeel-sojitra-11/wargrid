@@ -1,0 +1,165 @@
+/* Render the title with the document while the 3D engine downloads. */
+#boot {
+  --accent: #dbff39;
+  --inset: max(6vw, env(safe-area-inset-left), env(safe-area-inset-right));
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  isolation: isolate;
+  overflow: hidden;
+  background: #030e20;
+  color: white;
+  font-family: Arial, Helvetica, sans-serif;
+  user-select: none;
+}
+
+.splash-art,
+#boot::before {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -2;
+  object-fit: cover;
+  object-position: 90% 53%;
+}
+
+#boot::before {
+  content: "";
+  z-index: -1;
+  background:
+    radial-gradient(ellipse 41% 37% at 20% 36%, #02091791, transparent),
+    linear-gradient(0deg, #020711ed, transparent 23%);
+}
+
+.splash-title {
+  position: absolute;
+  width: min(36vw, 72vh);
+  height: auto;
+  left: var(--inset);
+  top: 36%;
+  transform: translateY(-50%);
+  filter: drop-shadow(0 5px 12px #0006);
+}
+
+.splash-footer {
+  position: absolute;
+  left: var(--inset);
+  right: var(--inset);
+  bottom: max(7vh, calc(env(safe-area-inset-bottom) + 18px));
+}
+
+.splash-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: clamp(9px, 1.8vh, 20px);
+  font-size: clamp(11px, 1.05vw, 22px);
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  text-shadow: 0 2px 5px #010514;
+}
+
+#boot-number {
+  font-size: 1.3em;
+  font-style: italic;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.025em;
+  color: var(--accent);
+}
+
+#boot-retry {
+  padding: 0.6em 1em;
+  background: var(--accent);
+  color: #060913;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+#boot-track {
+  height: clamp(3px, 0.5vh, 7px);
+  background: #dae7ff42;
+  transform: skewX(-25deg);
+  overflow: hidden;
+}
+
+#boot-track::before,
+#boot-track::after {
+  display: block;
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+#boot-track::before {
+  background: var(--accent);
+  transform-origin: left;
+  transform: scaleX(var(--progress, 0));
+  transition: transform 180ms ease-out;
+}
+
+#boot-track::after {
+  background: linear-gradient(90deg, transparent, #ffffffa8, transparent);
+  width: 20%;
+  animation: sweep 1.6s linear infinite;
+}
+
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(500%);
+  }
+}
+
+@media (max-aspect-ratio: 8/5) {
+  .splash-title {
+    top: 32%;
+    width: 40vw;
+  }
+}
+
+@media (max-aspect-ratio: 11/10) {
+  .splash-art {
+    object-position: 50% 53%;
+  }
+  .splash-title {
+    width: min(76vw, 50vh);
+    top: 19%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+  }
+  #boot::before {
+    background: linear-gradient(
+      0deg,
+      #020711ed,
+      transparent 22%,
+      transparent 65%,
+      #020b1cb8
+    );
+  }
+}
+
+/* Keep the whole car in frame on tall phones, extending the sky above it. */
+@media (max-aspect-ratio: 9/16) {
+  .splash-art {
+    top: auto;
+    height: auto;
+    mask-image: linear-gradient(transparent, black 18%);
+  }
+  .splash-title {
+    top: 23%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #boot-track::before {
+    transition: none;
+  }
+  #boot-track::after {
+    animation: none;
+    display: none;
+  }
+}

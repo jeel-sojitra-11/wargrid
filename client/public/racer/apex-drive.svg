@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 570 254" fill="#fff" fill-rule="evenodd">
+  <title>Apex Drive — Tokyo Street Racing</title>
+  <g transform="translate(59 0) skewX(-16)">
+    <!-- APEX -->
+    <path d="M0 96 46 0H84L130 96H93L65 30 50 65H71L81 88H40L36 96Z"/>
+    <path d="M137 0H232L250 18V55L232 73H173V96H137ZM173 26V47H210L215 42V31L210 26Z"/>
+    <path d="M258 0H361L347 26H294V36H348V59H294V70H347L361 96H258Z"/>
+    <path d="M368 0H415L440 27 465 0H511L464 47 511 96H464L440 69 415 96H368L416 48Z"/>
+    <!-- DRIVE -->
+    <g transform="translate(0 105)" fill="#dbff39">
+      <path d="M0 0H95L116 21V75L95 96H0ZM35 27V69H73L81 61V35L73 27Z"/>
+      <path d="M125 0H219L237 18V51L221 67 242 96H202L174 58V45H198L203 40V31L198 26H160V96H125Z"/>
+      <path d="M249 0H284V96H249Z"/>
+      <path d="M291 0H328L352 63 376 0H413L370 96H334Z"/>
+      <path d="M420 0H511V26H454V36H504V59H454V70H511V96H420Z"/>
+    </g>
+  </g>
+  <g transform="translate(6 228) skewX(-24)" fill="#dbff39">
+    <path d="M0 0H9V22H0Z" opacity=".5"/>
+    <path d="M13 0H22V22H13Z" opacity=".75"/>
+    <path d="M26 0H35V22H26Z"/>
+  </g>
+  <text x="56" y="249" textLength="452" lengthAdjust="spacing" font-family="Arial, Helvetica, sans-serif" font-size="27" font-weight="700">TOKYO STREET RACING</text>
+</svg>

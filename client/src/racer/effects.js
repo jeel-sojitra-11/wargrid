@@ -1,3 +1,4 @@
+import { fleet } from "./fleet";
 import * as T from "three/webgpu";
 import { mesh, ground, quad, box, flare, group, lightMap } from "./mesh";
 import { paint } from "./art";
@@ -119,8 +120,9 @@ export function effects(scene) {
       head = 0;
     }
     if (m > 5 && (sliding || s.wet > 0.6)) {
-      _p0.set(c.x - cs * 0.857 - sn * 1.445, 0.041, c.z - sn * 0.857 + cs * 1.445);
-      _p1.set(c.x + cs * 0.857 - sn * 1.445, 0.041, c.z + sn * 0.857 + cs * 1.445);
+      const {track,base}=fleet[s.model];
+      _p0.set(c.x - cs * track - sn * (base/2), 0.041, c.z - sn * track + cs * (base/2));
+      _p1.set(c.x + cs * track - sn * (base/2), 0.041, c.z + sn * track + cs * (base/2));
       for (let j = 0; j < 2; j++) {
         const pt = j === 0 ? _p0 : _p1;
         const prevPt = j === 0 ? _last0 : _last1;

@@ -9,6 +9,7 @@ import {
   blockSeed,
 } from "./drive";
 import "./hud.css";
+import { fleet, paints, selectedColor } from "./fleet";
 const lime = "#dbff39",
   paper = "#fcfdff";
 const icons = {
@@ -173,16 +174,14 @@ function map(canvas, w, full) {
     p.fillText("N", 0, 8);
   }
 }
-const paints = [
-  0xfaf7f0, 0xff4110, 0xf5efdf, 0x19bccc, 0x8653ed, 0x374050, 0xd5fa2d,
-];
 const km = (route) => (courseLength(route) / 1000).toFixed(1) + " km";
-const models = ["Aurora V12", "Kaze RS", "Sora GT"];
+const models = fleet.map((v) => v.name);
 const skies = ["Dynamic", "Clear", "Rain"];
-export function setup(w, s, input, cars, audio) {
+export function setup(w, s, input, player, audio) {
   $("hud").innerHTML = `<div id="instruments">
   <header>${title}
-  <button id="event"><em>${icon("flag")}</em><div><small id="type">STREET RACE</small><strong id="raceName"></strong><div id="start"><kbd>ENTER</kbd> Start race</div></div></button></header>
+  <button id="event"><em>${icon("flag")}</em><div><small id="type">STREET RACE</small><strong id="raceName"></strong><div id="start"><kbd>ENTER</kbd> Start race</div></div></button>
+  </header>
   <aside><div class="location">${icon("pin")}<b id="place"></b><i></i><span id="weather"></span><b id="hour"></b></div>
   <button id="pause" aria-label="Pause game">${icon("pause")}</button></aside>
   <div id="timing"></div>
@@ -210,7 +209,6 @@ export function setup(w, s, input, cars, audio) {
   let prev = "",
     timer = 0,
     menu = "",
-    colorIndex = 0,
     lastTick = -1,
     lastMap = -1,
     lastSpeed = "";
@@ -269,9 +267,8 @@ export function setup(w, s, input, cars, audio) {
   ${
     !mapMode && !result
       ? `
-  <div class="row"><small>GARAGE</small><button id="car" ${active ? "disabled" : ""}>${models[s.model]} ${active ? "" : "›"}</button></div>
   ${active ? "" : '<button class="preview-car" id="previewCar">Inspect car <kbd>V</kbd></button>'}
-  <div class="paint">${paints.map((p, i) => '<button aria-label="Paint ' + (i + 1) + '" class="' + (i === colorIndex ? "chosen" : "") + '" style="background:#' + p.toString(16).padStart(6, "0") + '" data-paint="' + i + '"></button>').join("")}</div>
+  <div class="paint">${paints.map(([, p], i) => '<button aria-label="Paint ' + (i + 1) + '" class="' + (p === selectedColor(localStorage, fleet[s.model]) ? "chosen" : "") + '" style="background:#' + p.toString(16).padStart(6, "0") + '" data-paint="' + i + '"></button>').join("")}</div>
   <div class="row"><small>WEATHER</small><button id="sky">${skies[s.weather]} ›</button></div>
   <div class="row"><small>GRAPHICS</small><button id="graphics">${["Adaptive", "Detail", "High Perf"][s.graphics]} ›</button></div>
   <div class="row"><small>AUDIO</small><button id="audio">${icon(s.sound ? "sound" : "mute")} ${s.sound ? "On" : "Off"}</button></div>
@@ -308,11 +305,6 @@ export function setup(w, s, input, cars, audio) {
         localStorage.setItem("apexdrive-graphics", String(s.graphics));
         show(kind);
       };
-      $("car").onclick = () => {
-        s.model = (s.model + 1) % cars.length;
-        colorIndex = paints.indexOf(cars[s.model].paintMat.color.getHex());
-        show(kind);
-      };
       $("camera").onclick = () => {
         s.view = (s.view + 1) % 3;
         show(kind);
@@ -325,8 +317,9 @@ export function setup(w, s, input, cars, audio) {
       document.querySelectorAll("[data-paint]").forEach(
         (btn) =>
           (btn.onclick = () => {
-            colorIndex = +btn.dataset.paint;
-            cars[s.model].paintMat.color.setHex(paints[colorIndex]);
+            const color = paints[+btn.dataset.paint][1];
+            player.paintMat.color.setHex(color);
+            localStorage.setItem("apexdrive-paint-" + fleet[s.model].id, color);
             show(kind);
           }),
       );

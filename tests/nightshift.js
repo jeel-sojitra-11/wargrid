@@ -20,10 +20,14 @@ try {
     if (m.type() === "error") errors.push(m.text());
   });
   p.on("pageerror", (e) => errors.push(e.stack));
+  await p.addInitScript(() => localStorage.setItem("apexdrive-car", "r34"));
   await p.goto(url.href);
   await p.waitForFunction(() => !document.querySelector("#boot"), null, {
     timeout: 60000,
   });
+  assert.equal(await p.locator("#garage-open, #garage, #car").count(), 0);
+  await p.keyboard.press("g");
+  assert.equal(await p.evaluate(() => apexdrive.state.paused), false);
   await p.screenshot({ path: ".qa/nightshift.jpg", quality: 95 });
   // A connected idle controller must not suppress keyboard or touchscreen controls.
   await p.evaluate(() => {
@@ -40,6 +44,7 @@ try {
   });
   await p.keyboard.press("v");
   await p.waitForFunction(() => apexdrive.camera.position.y < 1.29);
+  assert.match(await p.locator("#inspect").innerText(), /Aurora V12/);
   await p.screenshot({ path: ".qa/aurora.jpg", quality: 95 });
   await p.keyboard.down("w");
   await p.keyboard.down("Shift");
@@ -60,8 +65,12 @@ try {
   await p.click("#pause");
   await p.click("#sky");
   await p.click("#sky");
-  await p.click("#car");
+  assert.equal(await p.locator("#car, #garage-open, [data-model]").count(), 0);
   await p.click('[data-paint="2"]');
+  assert.equal(
+    await p.evaluate(() => localStorage.getItem("apexdrive-paint-aurora")),
+    String(0x8492a2),
+  );
   await p.screenshot({ path: ".qa/paused.jpg" });
   await p.click("#resume");
   await p.waitForFunction(() => apexdrive.state.rain > 0.82);

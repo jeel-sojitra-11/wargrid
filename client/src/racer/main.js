@@ -9,6 +9,7 @@ import { motor } from "./audio";
 import { setup } from "./hud";
 import { effects } from "./effects";
 import { cinematicLens } from "./lens";
+import { fleet, selectedColor } from "./fleet";
 const canvas = document.querySelector("#view");
 const world = new World(),
   localize = createView();
@@ -16,7 +17,7 @@ const input = {},
   controls = {},
   state = {
     paused: false,
-    model: 0,
+    model: fleet.findIndex((spec) => spec.id === "aurora"),
     view: 0,
     weather: 0,
     wet: 0.86,
@@ -26,7 +27,29 @@ const input = {},
     hidden: false,
     graphics: [0, 1, 2][localStorage.getItem("apexdrive-graphics")] ?? 0,
   };
+const boot = document.getElementById("boot");
+const track = document.getElementById("boot-track");
+const percent = document.getElementById("boot-number");
+function progress(value) {
+  track.setAttribute("aria-valuenow", value);
+  track.style.setProperty("--progress", value / 100);
+  percent.textContent = value + "%";
+}
+function showGame() {
+  progress(100);
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    boot.remove();
+    return;
+  }
+  boot.style.pointerEvents = "none";
+  boot.animate([{ opacity: 1 }, { opacity: 0 }], {
+    duration: 340,
+    delay: 180,
+    fill: "forwards",
+  }).onfinish = () => boot.remove();
+}
 async function init() {
+  progress(10);
   const forceWebGL = location.search.includes("webgl") || !navigator.gpu;
   const renderer = new T.WebGPURenderer({
     canvas,
@@ -38,22 +61,25 @@ async function init() {
   const camera = new T.PerspectiveCamera(58, 1, 0.09, 900);
   // Layer 1 contains fine details that can be omitted from low-resolution reflections.
   camera.layers.enable(1);
+  // Each completed resource group advances the meter, in any network order.
+  let loaded = 0;
+  function ready(result) {
+    progress(10 + ++loaded * 15);
+    return result;
+  }
   const [lib, sky] = await Promise.all([
-    library(),
-    atmosphere(scene, renderer, camera),
-    renderer.init(),
-    loadArchitecture(),
+    library().then(ready),
+    atmosphere(scene, renderer, camera).then(ready),
+    renderer.init().then(ready),
+    loadArchitecture().then(ready),
   ]);
   const lens = cinematicLens(renderer);
   const city = metropolis(scene, lib);
-  const cars = [
-    car(scene, lib, "aurora", 0xfaf7f0),
-    car(scene, lib, "rs", 0xff4110),
-    car(scene, lib, "gt", 0x62c8eb),
-  ];
+  const spec = fleet[state.model];
+  const player = car(scene, lib, spec, selectedColor(localStorage, spec));
   const animate = life(scene, lib);
   const audio = motor();
-  const hud = setup(world, state, input, cars, audio);
+  const hud = setup(world, state, input, player, audio);
   const trails = effects(scene);
   let parked = true,
     orbit = 0.39,
@@ -125,7 +151,7 @@ async function init() {
       controls.throttle > 0.05 ||
       controls.brake > 0.05;
     audio.update(world.car, state, driving);
-    if (state.paused) {
+    if (state.paused && serial > 0) {
       hud();
       frames = 0;
       second = 0;
@@ -153,14 +179,13 @@ async function init() {
       dt,
     );
     while (balance >= step) {
-      world.update(controls, state.wet, state.model === 2);
+      world.update(controls, state.wet, spec);
       balance -= step;
     }
     const view = localize(world, balance),
       c = view.car;
     if (view.rebased) needsMirror = true;
-    cars.forEach(({ root }, i) => (root.visible = i === state.model));
-    cars[state.model].update(c);
+    player.update(c);
     city(view, state.t, world.elapsed);
     const speed = Math.abs(c.v);
     const bp = c.boostPower || 0;
@@ -248,7 +273,7 @@ async function init() {
     lens.render(scene, camera, state.rain);
     serial++;
     hud();
-    if (serial === 1) document.getElementById("boot")?.remove();
+    if (serial === 1) showGame();
     // Exclude shader compilation and the first texture uploads from adaptive scaling.
     if (serial <= 3 || !second) {
       second = now;
@@ -283,11 +308,16 @@ async function init() {
     Object.assign(window, {
       apexdrive: { world, state, renderer, scene, camera, input },
     });
+  progress(90);
   requestAnimationFrame(render);
 }
 init().catch((e) => {
   console.error(e);
-  document.getElementById("boot").textContent = e.message;
+  document.getElementById("boot-label").textContent = "Tokyo couldn't load";
+  track.hidden = percent.hidden = true;
+  const retry = document.getElementById("boot-retry");
+  retry.hidden = false;
+  retry.onclick = () => location.reload();
 });
 if (import.meta.env.PROD && "serviceWorker" in navigator)
   navigator.serviceWorker.register("/offline.js").catch(() => {});

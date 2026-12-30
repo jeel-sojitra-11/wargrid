@@ -1,7 +1,9 @@
 import * as T from "three/webgpu";
 import { seed, block, street, distance } from "./drive";
 import { quad, flare, shadow, subGeometry } from "./mesh";
-import { gull, streetTrim } from "./details";
+import { coachwork } from "./coachwork";
+import { fleet, commuter, shuttle } from "./fleet";
+import { gull } from "./details";
 import { paint } from "./art";
 
 const lit = new T.MeshLambertMaterial({ vertexColors: true });
@@ -83,7 +85,7 @@ function instances(
   };
 }
 
-function vehicleRig(parent, source, count, compact = false) {
+function vehicleRig(parent, source, count) {
   const layers = [
     {
       geo: subGeometry(source, ["body"], true),
@@ -92,18 +94,12 @@ function vehicleRig(parent, source, count, compact = false) {
     },
     { geo: subGeometry(source, ["glass"]), mat: carGlassMat, colored: false },
     {
-      geo: subGeometry(
-        source,
-        compact ? ["silver", "trim"] : ["silver", "rim", "copper", "trim"],
-      ),
+      geo: subGeometry(source, ["silver", "rim", "copper", "trim"]),
       mat: carMetalMat,
       colored: false,
     },
     {
-      geo: subGeometry(
-        source,
-        compact ? ["black", "carbon"] : ["black", "carbon", "tire"],
-      ),
+      geo: subGeometry(source, ["black", "carbon", "tire"]),
       mat: carDarkMat,
       colored: false,
     },
@@ -194,13 +190,11 @@ export function life(parent, lib) {
 
   // Share the same painted body and glass materials across traffic and race opponents.
   const MAX_VEH = 44;
-  const drivers = vehicleRig(parent, lib.gt, 3);
-  const coupes = vehicleRig(parent, lib.rs, 24);
-  const taxis = vehicleRig(parent, lib.taxi, MAX_VEH, true);
-  const vans = vehicleRig(parent, lib.van, MAX_VEH, true);
-  const trim = [false, true].map((van) =>
-    instances(parent, streetTrim(van), MAX_VEH, carMetalMat, false, true),
+  const lineup = [commuter, shuttle, fleet[7], fleet[1], fleet[8], fleet[10]];
+  const drawVehicle = lineup.map((v) =>
+    vehicleRig(parent, coachwork(v, true), MAX_VEH),
   );
+  const counts = new Uint8Array(lineup.length);
   const plateMap = paint(192, 80, (p) => {
     p.fillStyle = "#e8e8d9";
     p.fillRect(0, 0, 192, 80);
@@ -383,14 +377,10 @@ export function life(parent, lib) {
 
     // Compact visible traffic into each model’s instance buffer.
     let n = 0,
-      nTaxi = 0,
-      nVan = 0,
-      nCoupe = 0,
-      nRacer = 0,
       nWheel = 0,
       nProxy = 0,
       nPlate = 0;
-    const trimCount = [0, 0];
+    counts.fill(0);
     const allVehicles = [...w.rivals, ...w.traffic];
     for (let idx = 0; idx < allVehicles.length; idx++) {
       const a = allVehicles[idx];
@@ -400,46 +390,31 @@ export function life(parent, lib) {
         X = Math.cos(q),
         Z = Math.sin(q);
       const racer = a.paint == null;
-      const isCoupe = (racer ? idx === 1 : a.paint > 0.78) && nCoupe < 24;
-      const isVan = !racer && !isCoupe && a.paint > 0.56;
-      if (racer && !isCoupe) {
-        drivers(nRacer++, a.x, 0, a.z, q, rivalColors[idx]);
-      } else if (isCoupe) {
-        coupes(
-          nCoupe++,
-          a.x,
-          0,
-          a.z,
-          q,
-          racer
-            ? rivalColors[idx]
-            : coupeColors[Math.floor((a.paint * 17) % coupeColors.length)],
-        );
-      } else if (isVan) {
-        vans(
-          nVan++,
-          a.x,
-          0,
-          a.z,
-          q,
-          vanColors[Math.floor((a.paint * 23) % vanColors.length)],
-        );
-      } else {
-        taxis(
-          nTaxi++,
-          a.x,
-          0,
-          a.z,
-          q,
-          taxiColors[Math.floor((a.paint * 19) % taxiColors.length)],
-        );
-      }
-      const compact = !racer && !isCoupe;
+      const type = racer
+        ? 3 + idx
+        : a.paint < 0.36
+          ? 0
+          : a.paint < 0.56
+            ? 1
+            : a.paint < 0.77
+              ? 2
+              : a.paint < 0.89
+                ? 3
+                : 4;
+      const car = lineup[type];
+      const colors =
+        type === 0 ? taxiColors : type === 1 ? vanColors : coupeColors;
+      drawVehicle[type](
+        counts[type]++,
+        a.x,
+        0,
+        a.z,
+        q,
+        racer
+          ? rivalColors[idx]
+          : colors[Math.floor(a.paint * 37) % colors.length],
+      );
       const nearby = d < (economical ? 27 : 46);
-      if (compact && nearby) {
-        const index = Number(isVan);
-        trim[index](trimCount[index]++, a.x, 0, a.z, q);
-      }
       // Crisp contact shadow beneath every vehicle
       pools(n, a.x, 0.017, a.z, q, -Math.PI / 2, 5.2, null, 9.2, 1);
       // Warm wet-asphalt headlight beam pool projected ahead of every vehicle
@@ -458,11 +433,11 @@ export function life(parent, lib) {
       const rear =
         (camera.position.x - a.x) * Z + (camera.position.z - a.z) * X > 0;
       if (nearby && rear) {
-        const offset = compact ? 2.039 : 2.315;
+        const offset = car.length / 2 + 0.059;
         plates(
           nPlate++,
           a.x + offset * Z,
-          compact ? 0.52 : 0.486,
+          0.499,
           a.z + offset * X,
           q,
           0,
@@ -473,9 +448,9 @@ export function life(parent, lib) {
       }
       for (let k = 0; k < 4; k++) {
         const side = k % 2 ? 1 : -1;
-        const x = side * (compact ? 0.84 : k < 2 ? 0.892 : 0.856);
-        const z = compact ? (k < 2 ? 1.249 : -1.249) : k < 2 ? 1.45 : -1.39;
-        const radius = compact ? 0.313 : 0.364;
+        const x = side * car.track;
+        const z = ((k < 2 ? 1 : -1) * car.base) / 2;
+        const radius = car.radius;
         const wx = a.x + x * X + z * Z,
           wz = a.z - x * Z + z * X;
         if (nearby) {
@@ -486,7 +461,7 @@ export function life(parent, lib) {
             wz,
             q,
             -a.travel / radius,
-            side * (compact ? 0.71 : 1),
+            (side * radius) / 0.443,
             null,
             radius / 0.364,
             radius / 0.364,
@@ -499,18 +474,18 @@ export function life(parent, lib) {
             wz,
             q,
             0,
-            compact ? 0.23 : 0.33,
+            radius * 0.74,
             null,
             radius,
             radius,
           );
         }
         if (k < 2) {
-          const l = compact ? (rear ? 2.05 : -2.05) : rear ? 2.33 : -2.33;
+          const l = (rear ? 1 : -1) * (car.length / 2 + 0.081);
           lights(
             n * 2 + k,
             a.x + x * 0.75 * X + l * Z,
-            0.7,
+            rear ? car.deck - 0.183 : car.nose - 0.125,
             a.z - x * 0.75 * Z + l * X,
             q + (rear ? 0 : Math.PI),
             0,
@@ -523,14 +498,10 @@ export function life(parent, lib) {
       }
       n++;
     }
-    drivers(null, nRacer);
-    coupes(null, nCoupe);
+    drawVehicle.forEach((draw, i) => draw(null, counts[i]));
     tires(null, nWheel);
     distantWheels(null, nProxy);
     plates(null, nPlate);
-    trim.forEach((draw, i) => draw(null, trimCount[i]));
-    taxis(null, nTaxi);
-    vans(null, nVan);
     pools(null, n);
     beams(null, n);
     lights(null, n * 2);

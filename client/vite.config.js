@@ -5,6 +5,9 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 const racerAssets = [
+  "apex-drive.svg",
+  "tokyo-wide.webp",
+  "tokyo-portrait.webp",
   "mesh.bin",
   "cloud.png",
   "sunset.png",
