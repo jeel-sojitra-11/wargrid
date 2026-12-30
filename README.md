@@ -1,3 +1,48 @@
+# NIGHTSHIFT
+
+![Nightshift running in Edge with WebGPU](art/nightshift.jpg)
+
+The default page launches a single-player Three.js street racer. Use Node.js 24, run `npm ci` once, then run `npm run race` and open [Nightshift](http://localhost:5180/). The production bundle is built with `npm run build`. Serve `client/dist` over HTTPS or localhost. Use a WebGPU browser with hardware acceleration. Three.js falls back to WebGL 2 where necessary.
+
+Start in Mirai Bay and drive as far as you like in any direction. Press **Enter** to take on three AI rivals in Bayside 12K, an 11.9 km endurance race through 13 checkpoints. Open the map and select the race name to switch to Shinjuku Rush, River Express or Midnight Loop. Follow the yellow line, brake for corners, and pass through the gates in order. The fastest time for each course is saved on the device.
+
+The [Aurora V12](art/aurora.jpg) is the default car. Open the garage while free roaming to choose a paint finish or switch to the Kaze RS or Sora GT. Each model keeps its own paint until you reload.
+
+| Control | Action |
+| --- | --- |
+| WASD or arrows | Drive, brake and reverse |
+| Shift | Hold for nitro boost. The bar turns amber while an empty tank recharges to 20%. |
+| Space | Handbrake |
+| Enter | Start the selected event |
+| C | Chase, far chase and hood cameras |
+| V | Inspect your car in free roam. Accelerate to return to driving |
+| Drag the view | Orbit the car in either chase view |
+| M or minimap | City map and course selection |
+| R | Return to the start or last checkpoint |
+| Escape or P | Pause, garage, paint, audio, weather and graphics |
+| H | Hide or show the HUD |
+
+On touchscreens, hold Boost to accelerate and slide between the steering buttons to change direction. On a standard gamepad, steer with the left stick, accelerate with RT, brake or reverse with LT, boost with A or LB, and use B or X for the handbrake. To find the waterfall from the start, follow the canal north for three intersections and look east. The garden shrines are in the green blocks on the map.
+
+## Models and rendering
+
+The [Blender scene](art/nightshift.blend) contains the original mesh collections. [forge.py](tools/forge.py) builds the models, including the separate [Aurora body and turbine wheels](tools/aurora.py). [clouds.py](tools/clouds.py) generates the sky. The checked-in game assets work without Blender installed. To rebuild them with Blender 4.3.2, run the commands below.
+
+```sh
+blender -b --factory-startup -P tools/forge.py
+blender -b --factory-startup -P tools/clouds.py
+```
+
+The first command writes a fresh editing scene to `.qa/nightshift.blend` and the runtime mesh library to `client/public/racer/mesh.bin`. The second bakes a directional cloud density and lighting texture to `client/public/racer/cloud.png`. Edit the generators to make reproducible changes. The browser constructs the city from reusable modules, generates signage and surfaces on canvas, articulates the characters and synthesizes audio with Web Audio.
+
+The renderer uses PBR car materials and a planar reflection pass. Adaptive graphics reduces resolution under load. Detail keeps full resolution up to the pixel cap, and High Perf adapts resolution, reduces distant detail and refreshes moving reflections every third frame, or every fifth under heavy load. The game saves your graphics preference on this device. The handling model uses a fixed 120 Hz step, front and rear tire slip, four damped corner springs and contact circles.
+
+The city streams a six-by-six window of blocks, with detailed street props in the closest four blocks. Block coordinates determine the skyline, gardens and canals, so revisiting an area restores its layout. Roads use a continuous rectangular grid and districts share modular scenery. The simulation tracks global distances while graphics use a moving origin to maintain precision.
+
+## Testing
+
+Run `npm test` for the simulation suite, including end-to-end laps driven with steering, throttle and brakes. With the local racer running, `npm run test:race` uses Playwright with Microsoft Edge. Set `BROWSER` to another installed Chromium channel or `NIGHTSHIFT_URL` to a local preview URL. Add `?webgl` to force WebGL 2. The browser checks save screenshots in `.qa`.
+
 # WARGRID · Last Squad
 
 A playable browser vehicle battle royale. Pick a car in the 3D garage and select **Quick Play** or **Practice**. No registration, database, asset CDN or paid API is needed. The project is ready for local play. There is no verified public deployment yet.
@@ -11,9 +56,9 @@ npm ci
 npm run dev
 ```
 
-For a local demo with the production assets, run `npm run build` and then `npm run showcase`. Open [the local game](http://127.0.0.1:5267) in two browsers. Use the default client environment with VITE_SERVER_URL unset. The demo binds to loopback and serves both the compiled game and the live game server on the same port.
+For a local demo with the production assets, run `npm run build` and then `npm run showcase`. Open [the local game](http://127.0.0.1:5267/wargrid.html) in two browsers. Use the default client environment with VITE_SERVER_URL unset. The demo binds to loopback and serves both the compiled game and the live game server on the same port.
 
-For development, open [localhost on port 5173](http://localhost:5173). Node serves the [health endpoint](http://localhost:3001/health), anonymous sessions and Socket.IO on port 3001. Use a second browser tab to join the same queue within eight seconds, or copy a private invitation. Every tab gets its own ephemeral session. For LAN testing open the computer's private IP on port 5173 and allow both ports through the local firewall. HTTPS is required for offline caching outside localhost.
+For development, open [WARGRID on port 5173](http://localhost:5173/wargrid.html). Node serves the [health endpoint](http://localhost:3001/health), anonymous sessions and Socket.IO on port 3001. Use a second browser tab to join the same queue within eight seconds, or copy a private invitation. Every tab gets its own ephemeral session. For LAN testing open the computer's private IP on port 5173 with the path `/wargrid.html` and allow both ports through the local firewall. HTTPS is required for offline caching outside localhost.
 
 The client and server each have a .env.example file. Local defaults work without copying them. Use an origin with no trailing slash for VITE_SERVER_URL. An origin includes its scheme and the port if nonstandard. A VITE_ variable is publicly readable.
 

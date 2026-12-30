@@ -1,0 +1,293 @@
+import { createView } from "./stream";
+import * as T from "three/webgpu";
+import { World, step, damp, angle, clamp, street } from "./drive";
+import { library, car } from "./mesh";
+import { atmosphere } from "./sky";
+import { loadArchitecture, metropolis } from "./city";
+import { life } from "./life";
+import { motor } from "./audio";
+import { setup } from "./hud";
+import { effects } from "./effects";
+import { cinematicLens } from "./lens";
+const canvas = document.querySelector("#view");
+const world = new World(),
+  localize = createView();
+const input = {},
+  controls = {},
+  state = {
+    paused: false,
+    model: 0,
+    view: 0,
+    weather: 0,
+    wet: 0.86,
+    rain: 0,
+    t: 0,
+    sound: true,
+    hidden: false,
+    graphics: [0, 1, 2][localStorage.getItem("apexdrive-graphics")] ?? 0,
+  };
+async function init() {
+  const forceWebGL = location.search.includes("webgl") || !navigator.gpu;
+  const renderer = new T.WebGPURenderer({
+    canvas,
+    antialias: false,
+    forceWebGL,
+    powerPreference: "high-performance",
+  });
+  const scene = new T.Scene();
+  const camera = new T.PerspectiveCamera(58, 1, 0.09, 900);
+  // Layer 1 contains fine details that can be omitted from low-resolution reflections.
+  camera.layers.enable(1);
+  const [lib, sky] = await Promise.all([
+    library(),
+    atmosphere(scene, renderer, camera),
+    renderer.init(),
+    loadArchitecture(),
+  ]);
+  const lens = cinematicLens(renderer);
+  const city = metropolis(scene, lib);
+  const cars = [
+    car(scene, lib, "aurora", 0xfaf7f0),
+    car(scene, lib, "rs", 0xff4110),
+    car(scene, lib, "gt", 0x62c8eb),
+  ];
+  const animate = life(scene, lib);
+  const audio = motor();
+  const hud = setup(world, state, input, cars, audio);
+  const trails = effects(scene);
+  let parked = true,
+    orbit = 0.39,
+    inspection = 0,
+    lastOrbit = 0,
+    mirrorYaw = 0,
+    drag = false;
+  canvas.addEventListener("pointerdown", (event) => {
+    if (state.paused || state.view === 2) return;
+    canvas.setPointerCapture(event.pointerId);
+    parked = false;
+    drag = true;
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (drag) orbit -= event.movementX * 0.009;
+  });
+  canvas.addEventListener("lostpointercapture", () => (drag = false));
+  let quality = state.graphics === 2 ? 0.74 : 1,
+    needsMirror = true;
+  function resize() {
+    needsMirror = true;
+    const ratio =
+      Math.min(
+        devicePixelRatio,
+        Math.sqrt(2300000 / (innerWidth * innerHeight)),
+      ) * quality;
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(innerWidth, innerHeight, false);
+    const economical = state.graphics === 2 || quality < 0.82;
+    state.economical = economical;
+    sky.resize(innerWidth * ratio, innerHeight * ratio, economical);
+    lens.resize(innerWidth * ratio, innerHeight * ratio, economical);
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+  }
+  resize();
+  state.previousGraphics = state.graphics;
+  window.addEventListener("resize", resize);
+  let yaw = 0,
+    last = 0,
+    balance = 0,
+    frames = 0,
+    second = 0,
+    serial = 0;
+  function render(now) {
+    const dt = last ? Math.min(0.15, (now - last) * 0.001) : 0;
+    last = now;
+    const pads = navigator.getGamepads?.();
+    const pad =
+      pads?.find((p) => p?.connected && p.mapping === "standard") ??
+      pads?.find((p) => p?.connected);
+    const axis = pad?.axes[0] || 0;
+    const amount = clamp((Math.abs(axis) - 0.09) / 0.91, 0, 1);
+    controls.steer = Math.sign(axis) * amount * (0.55 + amount * 0.45);
+    controls.throttle = pad?.buttons[7]?.value || 0;
+    controls.brake = pad?.buttons[6]?.value || 0;
+    controls.boost =
+      input.boost || pad?.buttons[0]?.pressed || pad?.buttons[4]?.pressed;
+    controls.drift =
+      input.drift || pad?.buttons[1]?.pressed || pad?.buttons[2]?.pressed;
+    controls.go = input.go;
+    controls.back = input.back;
+    controls.left = input.left;
+    controls.right = input.right;
+    const driving =
+      controls.go ||
+      controls.back ||
+      controls.boost ||
+      controls.throttle > 0.05 ||
+      controls.brake > 0.05;
+    audio.update(world.car, state, driving);
+    if (state.paused) {
+      hud();
+      frames = 0;
+      second = 0;
+      requestAnimationFrame(render);
+      return;
+    }
+    if (state.graphics !== state.previousGraphics) {
+      state.previousGraphics = state.graphics;
+      quality = state.graphics === 2 ? 0.74 : 1;
+      resize();
+    }
+    state.t += dt;
+    balance += dt;
+    const forecast =
+      state.weather === 2
+        ? 1
+        : state.weather === 1
+          ? 0
+          : clamp((Math.sin(state.t * 0.036 - 1.63) - 0.29) * 2, 0, 1);
+    state.rain = damp(state.rain, forecast, 1.3, dt);
+    state.wet = damp(
+      state.wet,
+      state.weather === 1 ? 0.055 : 0.84 + state.rain * 0.16,
+      0.55,
+      dt,
+    );
+    while (balance >= step) {
+      world.update(controls, state.wet, state.model === 2);
+      balance -= step;
+    }
+    const view = localize(world, balance),
+      c = view.car;
+    if (view.rebased) needsMirror = true;
+    cars.forEach(({ root }, i) => (root.visible = i === state.model));
+    cars[state.model].update(c);
+    city(view, state.t, world.elapsed);
+    const speed = Math.abs(c.v);
+    const bp = c.boostPower || 0;
+    if (state.snap) {
+      yaw = c.yaw;
+      needsMirror = true;
+      state.snap = false;
+    }
+    // Smooth velocity-aligned camera follow with subtle corner lead
+    yaw += angle(c.yaw - yaw) * (1 - Math.exp(-dt * (7.2 + bp * 1.4)));
+    if (driving || state.view !== 0 || world.mode !== "roam") {
+      parked = false;
+      state.inspect = false;
+    }
+    if (state.inspect && !drag) {
+      parked = false;
+      orbit += angle(-2.38 - orbit) * (1 - Math.exp(-dt * 5));
+    }
+    if (!drag && !parked && !state.inspect)
+      orbit = damp(angle(orbit), 0, 8.5, dt);
+    inspection = damp(inspection, state.inspect ? 1 : 0, 6, dt);
+    let dist =
+      state.view === 1
+        ? 8.94 + bp * 0.65
+        : state.view === 2
+          ? -0.66
+          : 6.32 + bp * 0.55;
+    const height =
+      state.view === 1
+        ? 3.75 - bp * 0.14
+        : state.view === 2
+          ? 1.42
+          : 1.66 - 0.45 * inspection - bp * 0.08;
+    const s = Math.sin(yaw + orbit),
+      k = Math.cos(yaw + orbit);
+    // Pull the camera toward the vehicle before it goes through a storefront.
+    while (dist > 3.65) {
+      const x = c.x - s * dist,
+        z = c.z + k * dist;
+      if (Math.min(Math.abs(x - street(x)), Math.abs(z - street(z))) < 13.75)
+        break;
+      dist -= 0.16;
+    }
+    const shake = clamp(c.impact * 0.0027 + bp * 0.004, 0, 0.095);
+    camera.position.set(
+      c.x - s * dist + Math.cos(now * 0.11) * shake * bp * 0.45,
+      height + c.heave * 0.56 + Math.sin(now * 0.08) * shake,
+      c.z + k * dist,
+    );
+    camera.lookAt(
+      c.x + s * (12 + bp * 2.5),
+      1.19 - 1.02 * inspection,
+      c.z - k * (12 + bp * 2.5),
+    );
+    const targetFov = clamp(
+      58 -
+        (camera.aspect > 1.3 ? 11 : 2) * inspection +
+        Math.max(0, 1.44 - camera.aspect) * 32 +
+        speed * 0.195 +
+        bp * 8,
+      44,
+      102,
+    );
+    camera.fov = serial ? damp(camera.fov, targetFov, 10, dt) : targetFov;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    animate(view, state.t, camera, state.economical);
+    trails(view, state, camera, dt);
+    city.cull(camera, state.economical);
+    sky.update(state.t, dt, state.rain, state.wet, view);
+    const interval = quality < 0.6 ? 5 : state.economical ? 3 : 1;
+    const moving = speed > 0.4 || drag || Math.abs(orbit - lastOrbit) > 0.002;
+    if (
+      needsMirror ||
+      Math.abs(angle(yaw + orbit - mirrorYaw)) > 0.055 ||
+      state.view !== state.previousView ||
+      serial % (moving ? interval : 12) === 0
+    ) {
+      sky.reflect(state.economical);
+      mirrorYaw = yaw + orbit;
+      needsMirror = false;
+    }
+    lastOrbit = orbit;
+    state.previousView = state.view;
+    lens.render(scene, camera, state.rain);
+    serial++;
+    hud();
+    if (serial === 1) document.getElementById("boot")?.remove();
+    // Exclude shader compilation and the first texture uploads from adaptive scaling.
+    if (serial <= 3 || !second) {
+      second = now;
+      frames = 0;
+    } else frames++;
+    if (now - second > 1500) {
+      state.fps = (1000 * frames) / (now - second);
+      const minQuality = state.fps < 25 || quality < 0.6 ? 0.5 : 0.6;
+      if (
+        state.graphics !== 1 &&
+        (state.t > 3 || (serial > 3 && state.fps < 16)) &&
+        state.fps < 55 &&
+        quality > minQuality
+      ) {
+        quality = Math.max(minQuality, quality - (state.fps < 21 ? 0.2 : 0.08));
+        resize();
+      } else if (
+        state.graphics !== 1 &&
+        state.fps >= 59 &&
+        quality < (state.graphics === 2 ? 0.74 : 1)
+      ) {
+        quality = Math.min(state.graphics === 2 ? 0.74 : 1, quality + 0.04);
+        resize();
+      }
+      state.scale = quality;
+      frames = 0;
+      second = now;
+    }
+    requestAnimationFrame(render);
+  }
+  if (import.meta.env.DEV || new URLSearchParams(location.search).has("qa"))
+    Object.assign(window, {
+      apexdrive: { world, state, renderer, scene, camera, input },
+    });
+  requestAnimationFrame(render);
+}
+init().catch((e) => {
+  console.error(e);
+  document.getElementById("boot").textContent = e.message;
+});
+if (import.meta.env.PROD && "serviceWorker" in navigator)
+  navigator.serviceWorker.register("/offline.js").catch(() => {});

@@ -132,8 +132,8 @@ async function open(mobile = false, quality = 2, site = url) {
   const t = Date.now();
   await page.goto(
     process.argv.includes("--adaptive") && quality === 4
-      ? site + "?adaptive"
-      : site,
+      ? site + "/wargrid.html?adaptive"
+      : site + "/wargrid.html",
     { waitUntil: "domcontentloaded" },
   );
   await page.waitForSelector("header, .dialog h2");

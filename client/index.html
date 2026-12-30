@@ -6,12 +6,64 @@
       name="viewport"
       content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
     />
-    <meta name="theme-color" content="#0a1014" />
-    <title>WARGRID • Last Squad</title>
-    <link rel="icon" href="/mark.svg" />
+    <meta name="theme-color" content="#0c101b" />
+    <title>APEX DRIVE — Tokyo Street Racing</title>
+    <link rel="icon" href="/shift.svg" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: #10121b;
+        color: #fff;
+        font: 16px system-ui;
+      }
+      #view {
+        display: block;
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      #boot {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        text-align: center;
+        background:
+          radial-gradient(ellipse at 50% 110%, #452c4e, transparent 75%),
+          #0a0e19;
+        letter-spacing: 0.29em;
+        font-size: 11px;
+        z-index: 100;
+      }
+      #boot b {
+        font: bold italic 36px Arial;
+        letter-spacing: -0.06em;
+        color: #d9ff41;
+        margin-bottom: 14px;
+      }
+      #boot:after {
+        content: "";
+        height: 2px;
+        margin-top: 20px;
+        background: #d9ff41;
+        animation: load 1s alternate infinite;
+      }
+      @keyframes load {
+        from {
+          transform: scaleX(0.1);
+        }
+      }
+    </style>
   </head>
-  <body style="margin: 0; background: #080e12">
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
+  <body>
+    <canvas id="view" aria-label="APEX DRIVE racing game"></canvas>
+    <main id="hud"></main>
+    <div id="boot"><b>APEX DRIVE</b>LOADING TOKYO</div>
+    <script type="module" src="/src/racer/main.js"></script>
   </body>
 </html>

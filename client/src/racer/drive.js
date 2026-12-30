@@ -1,0 +1,500 @@
+export const block = 112,
+  half = 10.5,
+  step = 1 / 120;
+export const clamp = (x, l, h) => Math.min(h, Math.max(l, x));
+export const mix = (a, b, t) => a + (b - a) * t;
+export const damp = (a, b, k, t) => mix(a, b, 1 - Math.exp(-k * t));
+export const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+export const street = (x) => Math.round(x / block) * block;
+export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+export function seed(s) {
+  return () => (s = (Math.imul(1664525, s) + 1013904223) >>> 0) / 4294967296;
+}
+export function nearestCanal(x) {
+  return block * (0.5 + Math.round((x / block - 0.5) / 9) * 9);
+}
+export function blockSeed(i, j) {
+  let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+export function districtType(i, j) {
+  if (i % 9 === 0) return "canal";
+  if ((i === -2 && j === 0) || (i === 2 && j === -2)) return "garden";
+  if ((i === -1 || i === 1) && Math.abs(j) <= 1) return "marina";
+  const h = blockSeed(i, j) % 19;
+  return h < 4 && i % 2 === 0 && j % 2 === 0
+    ? "garden"
+    : h < 5
+      ? "marina"
+      : "city";
+}
+export const routes = [
+  {
+    name: "Shinjuku Rush",
+    path: [
+      [0, -1],
+      [2, -1],
+      [2, 1],
+      [0, 1],
+      [0, 0],
+    ],
+  },
+  {
+    name: "River Express",
+    path: [
+      [0, -2],
+      [3, -2],
+      [3, 2],
+      [0, 2],
+      [0, 0],
+    ],
+  },
+  {
+    name: "Midnight Loop",
+    path: [
+      [0, -3],
+      [-3, -3],
+      [-3, 0],
+      [-1, 0],
+      [-1, 2],
+      [2, 2],
+      [2, -1],
+      [0, -1],
+      [0, 0],
+    ],
+  },
+  {
+    name: "Bayside 12K",
+    path: [
+      [0, -11],
+      [7, -11],
+      [7, -16],
+      [19, -16],
+      [19, -4],
+      [23, -4],
+      [23, 9],
+      [11, 9],
+      [11, 5],
+      [3, 5],
+      [3, 10],
+      [0, 10],
+      [0, 0],
+    ],
+  },
+];
+export function courseLength(route) {
+  let x = 0,
+    z = 44,
+    length = 0;
+  for (const [i, j] of routes[route].path) {
+    length += Math.hypot(i * block - x, j * block - z);
+    x = i * block;
+    z = j * block;
+  }
+  return length;
+}
+export function spawn(x = -2.62, z = 44) {
+  return {
+    x,
+    z,
+    yaw: 0,
+    v: 0,
+    lat: 0,
+    spin: 0,
+    steer: 0,
+    pitch: 0,
+    roll: 0,
+    heave: 0,
+    wheels: Array.from({ length: 4 }, () => ({
+      travel: 0,
+      velocity: 0,
+      ground: 0,
+    })),
+    rpm: 950,
+    gear: 1,
+    brake: false,
+    slip: 0,
+    impact: 0,
+    travel: 0,
+    drift: 0,
+    pedal: 0,
+    boost: 100,
+    boostEmpty: false,
+    boosting: false,
+    boostPower: 0,
+  };
+}
+// Linear corner springs support a quarter of the sprung mass. Tire contacts
+// sample the same road profile in both directions, including bridge joints.
+function suspension(c, longitudinal, lateral, dt) {
+  const f = Math.sin(c.yaw),
+    g = Math.cos(c.yaw),
+    mass = 323;
+  let lift = 0,
+    pitch = 0,
+    roll = 0;
+  for (let i = 0; i < 4; i++) {
+    const w = c.wheels[i],
+      x = i < 2 ? -0.86 : 0.86,
+      z = i % 2 ? 1.45 : -1.39;
+    const X = c.x + x * g - z * f,
+      Z = c.z + x * f + z * g;
+    const joint = Math.abs(Math.abs(X - nearestCanal(X)) - 34);
+    w.ground =
+      0.0038 * Math.sin(X * 1.19 + Z * 1.47) +
+      0.0027 * Math.cos(X * 2.6 - Z * 0.59) +
+      0.019 * Math.max(0, 1 - joint / 0.26);
+    const weight =
+      mass *
+      0.47 *
+      ((longitudinal * Math.sign(z)) / 2.84 - (lateral * Math.sign(x)) / 1.72);
+    const force = (w.ground - w.travel) * 37600 - w.velocity * 4250 - weight;
+    w.velocity += (dt * force) / mass;
+    w.travel = clamp(w.travel + w.velocity * dt, -0.104, 0.104);
+    lift += w.travel;
+    pitch -= w.travel * Math.sign(z);
+    roll += w.travel * Math.sign(x);
+  }
+  c.heave = lift * 0.25;
+  c.pitch = pitch / (2 * 2.84);
+  c.roll = roll / (2 * 1.72);
+}
+// Two contact circles against the rounded corners of each city block.
+function constrain(c) {
+  const sn = Math.sin(c.yaw),
+    cs = Math.cos(c.yaw);
+  for (const d of [-1.24, 1.24]) {
+    const x = c.x + d * sn,
+      z = c.z - d * cs;
+    const a = x - street(x),
+      b = z - street(z),
+      r = 3.85;
+    let dx = 0,
+      dz = 0;
+    const u = Math.max(0, half + 2.87 - Math.abs(a)),
+      w = Math.max(0, half + 2.87 - Math.abs(b));
+    const len = Math.hypot(u, w);
+    if (len < r && len > 0) {
+      dx = (((r - len) * u) / len) * Math.sign(a);
+      dz = (((r - len) * w) / len) * Math.sign(b);
+    }
+    if (dx || dz) {
+      c.x -= dx;
+      c.z -= dz;
+      const n = Math.hypot(dx, dz),
+        f = (dx * sn - dz * cs) / n,
+        l = (dx * cs + dz * sn) / n;
+      const hit = Math.max(0, c.v * f + c.lat * l);
+      c.v -= 1.24 * hit * f;
+      c.lat -= 1.24 * hit * l;
+      c.spin *= 0.68;
+      c.impact = Math.max(c.impact, hit);
+    }
+  }
+}
+const gears = [19, 31, 44, 58, 74, 96];
+export function drive(c, input, wet, gt = false, dt = step) {
+  const speed = Math.abs(c.v);
+  const digital = Number(!!input.right) - Number(!!input.left);
+  const rawSteer = digital || clamp(input.steer || 0, -1, 1);
+  const maxSteer = 0.61 / (1 + speed * speed * 0.00165);
+  const counterSteering = rawSteer * c.steer < -0.005;
+  const steerRate = counterSteering
+    ? 16
+    : rawSteer
+      ? 10 - Math.min(speed / 18, 3)
+      : 14;
+  c.steer = damp(c.steer, rawSteer * maxSteer, steerRate, dt);
+
+  const brake = input.back ? 1 : clamp(input.brake || 0, 0, 1);
+  // Boost doubles as a throttle on touchscreens so one thumb can still steer.
+  const forward =
+    input.go || (input.boost && c.v >= 0)
+      ? 1
+      : clamp(input.throttle || 0, 0, 1);
+  const stopping = brake > 0.05 && forward > 0.05;
+  const braking =
+    stopping || (brake > 0.05 && c.v > 0.16) || (forward > 0.05 && c.v < -0.16);
+  const gas = forward > 0.05 ? forward : brake > 0.05 ? -brake : 0;
+  c.brake = braking || !!input.drift;
+  c.pedal = braking ? 0 : damp(c.pedal, gas, gas ? 14 : 25, dt);
+  const throttle = c.pedal;
+
+  // A depleted tank must recharge before another sustained burst.
+  if (c.boost >= 20) c.boostEmpty = false;
+  c.boosting =
+    !!input.boost &&
+    !braking &&
+    !input.drift &&
+    c.v >= 0 &&
+    !c.boostEmpty &&
+    c.boost > 0;
+  const driftingNow = c.slip > 0.14 && speed > 8;
+  if (c.boosting) {
+    c.boost = Math.max(0, c.boost - 23 * dt);
+    if (!c.boost) {
+      c.boostEmpty = true;
+      c.boosting = false;
+    }
+  } else {
+    const recharge = driftingNow ? 26 : speed > 28 ? 10 : 6;
+    c.boost = Math.min(100, c.boost + recharge * dt);
+  }
+  c.boostPower = damp(c.boostPower, c.boosting ? 1 : 0, c.boosting ? 9 : 7, dt);
+  const traction = (gt ? 1.09 : 1.04) * (1 - wet * 0.128);
+  const brakeForce = braking
+    ? 16.4 * (c.v < 0 ? forward : brake) * traction
+    : input.drift
+      ? 5.1
+      : gas
+        ? 0
+        : 1.32;
+  const baseAccel = gt ? 10.6 : 13.1;
+  const boostAccel = c.boostPower * (gt ? 11 : 12.8);
+  const topSpeed = (gt ? 75 : 85) + c.boostPower * 19;
+  const accel =
+    throttle *
+      (throttle < 0 ? 6.2 : (baseAccel + boostAccel) / (1 + speed * 0.0155)) -
+    c.v * speed * 0.00072;
+  // Ease off above the normal limiter when nitro ends.
+  const limit = Math.max(topSpeed, c.v - 4 * dt);
+  c.v = clamp(c.v + accel * dt, -15, limit);
+  c.v -= clamp(c.v, -brakeForce * dt, brakeForce * dt);
+  // Axle slip angles with a low-speed kinematic blend and stabilized handbrake drift.
+  const blend = clamp((speed - 2) / 5, 0, 1);
+  const front =
+    c.steer * Math.sign(c.v) -
+    Math.atan2(c.lat + c.spin * 1.39, Math.max(3, speed));
+  const rear = -Math.atan2(c.lat - c.spin * 1.45, Math.max(3, speed));
+  const ff = 8.45 * traction * Math.tanh(front * 9.2),
+    fr = (input.drift ? 3.1 : 8.95) * traction * Math.tanh(rear * 10);
+  const yawRate = (c.v * Math.tan(c.steer)) / 2.84;
+  c.spin +=
+    ((ff * 1.39 - fr * 1.45) / 1.85 - c.spin * (input.drift ? 1.18 : 0.62)) *
+    dt *
+    blend;
+  c.spin = damp(
+    c.spin,
+    yawRate,
+    20 * (1 - blend) + (input.drift ? 0.3 : 1.78),
+    dt,
+  );
+  c.spin = clamp(c.spin, -1.92, 1.92);
+  const lateral = ff + fr;
+  const oldLat = c.lat;
+  c.lat += (lateral - c.v * c.spin) * dt;
+  c.lat = damp(c.lat, 0, 15 * (1 - blend) + (input.drift ? 0.58 : 2.55), dt);
+  c.v += oldLat * c.spin * dt;
+  c.slip = Math.abs(c.lat) / Math.max(4, speed);
+  c.drift = driftingNow ? c.drift + dt * speed * c.slip * 12 : 0;
+  c.yaw += c.spin * dt;
+  c.x += (Math.sin(c.yaw) * c.v + Math.cos(c.yaw) * c.lat) * dt;
+  c.z += (-Math.cos(c.yaw) * c.v + Math.sin(c.yaw) * c.lat) * dt;
+  c.travel += c.v * dt;
+  c.impact *= Math.exp(-dt * 8.5);
+  constrain(c);
+  suspension(c, accel - Math.sign(c.v) * brakeForce, lateral, dt);
+  let g = Math.max(1, c.gear);
+  if (speed > gears[g - 1] && g < 6) g++;
+  if (g > 1 && speed < gears[g - 2] * 0.84) g--;
+  c.gear = c.v < -0.3 ? -1 : g;
+  c.rpm = damp(
+    c.rpm,
+    clamp(
+      920 +
+        (speed / gears[g - 1]) * 7120 +
+        (input.drift ? 1080 : throttle * 260) +
+        c.boostPower * 650,
+      900,
+      8600,
+    ),
+    15,
+    dt,
+  );
+}
+function checkpoints(route) {
+  const nodes = routes[route].path.map(([x, z]) => ({
+    x: x * block,
+    z: z * block,
+  }));
+  return nodes.map((n, i) => {
+    const p = nodes[i - 1] || spawn(0),
+      q = nodes[i + 1] || n;
+    return {
+      ...n,
+      dir: Math.atan2(n.x - p.x, p.z - n.z),
+      next: Math.atan2(q.x - n.x, n.z - q.z),
+    };
+  });
+}
+export class World {
+  constructor() {
+    this.route = routes.length - 1;
+    this.reset(false);
+    const rng = seed(722);
+    this.traffic = [];
+    for (let i = -3; i <= 3; i++)
+      for (let axis = 0; axis < 2; axis++)
+        for (let sign of [-1, 1])
+          for (let j = 0; j < 3; j++) {
+            const fixed = i * block + sign * 7.63;
+            const t = (j - 1) * block * 2 + rng() * 145 - 72;
+            // Keep the starting grid clear but populate the adjacent slow lane.
+            const besideGrid = i === 0 && !axis && sign < 0 && j === 1;
+            this.traffic.push({
+              x: axis ? t : fixed,
+              z: axis ? fixed : besideGrid ? 32 : t,
+              axis,
+              sign,
+              yaw: axis ? (-sign * Math.PI) / 2 : sign > 0 ? Math.PI : 0,
+              v: 8 + rng() * 6,
+              travel: 0,
+              paint: rng(),
+              hold: besideGrid ? 2.5 : 0,
+            });
+          }
+  }
+  reset(race) {
+    this.nodes = checkpoints(this.route);
+    this.car = spawn();
+    this.mode = race ? "grid" : "roam";
+    this.elapsed = 0;
+    this.timer = 3;
+    this.cp = 0;
+    this.rank = 1;
+    this.rivals = race
+      ? [spawn(2.6, 42), spawn(-2.6, 35), spawn(2.6, 33)].map((a, i) =>
+          Object.assign(a, { cp: 0, lane: i - 1, finish: null }),
+        )
+      : [];
+  }
+  recover() {
+    const p = this.nodes[this.cp - 1],
+      q = this.nodes[this.cp];
+    if (!p) {
+      this.car = spawn();
+      return;
+    }
+    this.car = Object.assign(
+      spawn(p.x + Math.sin(q.dir) * 6, p.z - Math.cos(q.dir) * 6),
+      { yaw: q.dir },
+    );
+  }
+  update(input, wet, gt, dt = step) {
+    if (this.mode === "grid") {
+      this.timer -= dt;
+      if (this.timer <= 0) this.mode = "race";
+      return;
+    }
+    if (this.mode === "result") return;
+    const c = this.car;
+    drive(c, input, wet, gt, dt);
+    for (const a of this.traffic) {
+      const key = a.axis ? "x" : "z",
+        dir = a.axis ? -a.sign : a.sign;
+      const gap = (street(a[key]) - a[key]) * dir;
+      const stop =
+        gap > 12 &&
+        gap < 25 &&
+        Math.floor((this.elapsed + 12) / 9) % 2 === a.axis;
+      a.hold = Math.max(0, a.hold - dt);
+      const target =
+        a.v * (a.hold ? 0 : stop ? clamp((gap - 13) * 0.12, 0, 1) : 1);
+      a.speed ??= a.hold ? 0 : a.v;
+      a.brake = !!a.hold || target < a.speed - 0.1;
+      a.speed += clamp(target - a.speed, -10 * dt, 3.8 * dt);
+      const ds = dt * a.speed;
+      a[key] += dir * ds;
+      a.travel += ds;
+      // Recycle only outside the visible traffic radius. Keep the lane and
+      // direction, including on negative streets and after a long recovery.
+      const across = a.axis ? "z" : "x";
+      a[across] -=
+        Math.round((a[across] - c[across]) / (7 * block)) * 7 * block;
+      a[key] -= Math.round((a[key] - c[key]) / (6 * block)) * 6 * block;
+    }
+    this.elapsed += dt;
+    if (this.mode === "race") {
+      for (const a of this.rivals) {
+        if (a.finish) continue;
+        const target = this.nodes[a.cp];
+        const gap = distance(a, target);
+        const turn = a.cp < this.nodes.length - 1;
+        const ahead = turn ? clamp(15 - gap, 0, 9) : 0;
+        const dx =
+          target.x -
+          a.x +
+          ahead * Math.sin(target.next) +
+          a.lane * 2.67 * Math.cos(target.dir);
+        const dz =
+          target.z -
+          a.z -
+          ahead * Math.cos(target.next) +
+          a.lane * 2.67 * Math.sin(target.dir);
+        const desired = Math.atan2(dx, -dz);
+        a.yaw += clamp(angle(desired - a.yaw), -dt * 1.59, dt * 1.59);
+        const max = turn ? Math.sqrt(105 + Math.max(0, gap - 12) * 21) : 42;
+        a.v += clamp(
+          Math.min(29 + a.lane * 3.2, max) - a.v,
+          -14 * dt,
+          (6.6 + a.lane * 0.85) * dt,
+        );
+        a.x += Math.sin(a.yaw) * a.v * dt;
+        a.z -= Math.cos(a.yaw) * a.v * dt;
+        a.travel += a.v * dt;
+        constrain(a);
+        if (gap < (turn ? 9 : 6) && ++a.cp === this.nodes.length) {
+          a.finish = this.elapsed;
+          a.v = 0;
+        }
+      }
+      if (distance(c, this.nodes[this.cp]) < 9.65) this.cp++;
+      this.rank =
+        1 +
+        this.rivals.filter(
+          (a) =>
+            a.cp > this.cp ||
+            (a.cp === this.cp &&
+              (a.finish ||
+                distance(a, this.nodes[a.cp]) <
+                  distance(c, this.nodes[this.cp]))),
+        ).length;
+      if (this.cp === this.nodes.length) this.mode = "result";
+    }
+    for (const a of [...this.traffic, ...this.rivals]) {
+      if (distance(c, a) > 4.8) continue;
+      for (const i of [-1.2, 0, 1.2])
+        for (const j of [-1.2, 0, 1.2]) {
+          const dx = c.x - a.x + i * Math.sin(c.yaw) - j * Math.sin(a.yaw),
+            dz = c.z - a.z - i * Math.cos(c.yaw) + j * Math.cos(a.yaw);
+          const d = Math.hypot(dx, dz);
+          if (d >= 1.89 || !d) continue;
+          const f = (dx * Math.sin(c.yaw) - dz * Math.cos(c.yaw)) / d,
+            l = (dx * Math.cos(c.yaw) + dz * Math.sin(c.yaw)) / d;
+          const hit = Math.max(
+            0,
+            ((a.speed ?? a.v) * (dx * Math.sin(a.yaw) - dz * Math.cos(a.yaw))) /
+              d -
+              f * c.v -
+              l * c.lat,
+          );
+          const rival = a.axis === undefined;
+          const fraction = rival ? 0.54 : 1;
+          c.x += (dx / d) * (1.89 - d) * fraction;
+          c.z += (dz / d) * (1.89 - d) * fraction;
+          c.v += f * hit * 1.1 * fraction;
+          c.lat += l * hit * 1.1 * fraction;
+          c.impact = Math.max(c.impact, hit);
+          if (rival) {
+            a.x -= (dx / d) * (1.89 - d) * 0.46;
+            a.z -= (dz / d) * (1.89 - d) * 0.46;
+            const normal = (dx * Math.sin(a.yaw) - dz * Math.cos(a.yaw)) / d;
+            if (!a.finish) a.v = clamp(a.v - normal * hit * 0.5, 0, 49);
+            constrain(a);
+          } else if (hit > 4 && !a.hold) a.hold = 0.31;
+        }
+    }
+    constrain(c);
+  }
+}

@@ -11,7 +11,7 @@ try {
 }
 const server = service({ showcase: true });
 server.http.listen(5267, "127.0.0.1", () =>
-  console.log("Play WARGRID at http://127.0.0.1:5267"),
+  console.log("Play WARGRID at http://127.0.0.1:5267/wargrid.html"),
 );
 for (const signal of ["SIGINT", "SIGTERM"])
   process.once(signal, () => server.close().then(() => process.exit(0)));

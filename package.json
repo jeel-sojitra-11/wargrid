@@ -8,6 +8,8 @@
   ],
   "scripts": {
     "dev": "concurrently -k \"npm start -w server\" \"npm run dev -w client\"",
+    "race": "npm run dev -w client -- --host localhost --port 5180",
+    "test:race": "node tests/nightshift.js",
     "build": "npm run build -w client",
     "showcase": "node server/src/showcase.js",
     "start": "npm start -w server",
