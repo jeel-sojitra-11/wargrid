@@ -95,10 +95,70 @@ const mix = (a, b, t) => a + (b - a) * t;
 const unit = (t) => Math.max(0, Math.min(1, t));
 const smooth = (t) => unit(t) ** 2 * (3 - 2 * unit(t));
 const sides = [-1, 1];
+// Axial distances run from the inboard face to the outer bead.
+export function formulaWheel(style, compound) {
+  const {add, finish} = assembly(false);
+  const profile = [[.21,-.15],[.24,-.16],[.31,-.16],[.34,-.153],[.357,-.14],[.362,-.119]];
+  const grooves = [4,2,0][compound];
+  for(let i=0;i<grooves;i++){
+    const x = .048*(i-(grooves-1)/2);
+    profile.push([.364,x-.005],[.355,x-.003],[.355,x+.003],[.364,x+.005]);
+  }
+  profile.push([.362,.119],[.357,.14],[.34,.153],[.318,.16],[.247,.16],[.226,.155],[.21,.15],[.21,-.15]);
+  add("tire",new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),64).rotateZ(-Math.PI/2));
+  function disc(key,x,r,d,n=56){
+    add(key,new T.CylinderGeometry(r,r,d,n).rotateZ(Math.PI/2).translate(x,0,0));
+  }
+  function lip(key,x,r,t){
+    add(key,new T.TorusGeometry(r,t,6,64).rotateY(Math.PI/2).translate(x,0,0));
+  }
+  disc("black",-.08,.219,.13);
+  disc("trim",.081,.174,.022);
+  disc("carbon",.096,.091,.018);
+  for(const r of [.102,.132,.165])lip("carbon",.092,r,.0016);
+  for(let i=0;i<32;i++){
+    const a=i*Math.PI/16;
+    for(const r of [.118,.151]){
+      add("black",new T.CircleGeometry(.004,6).rotateY(Math.PI/2)
+        .translate(.093,r*Math.sin(a+r),r*Math.cos(a+r)));
+    }
+  }
+  lip("rim",.145,.217,.013);
+  lip("trim",.155,.225,.003);
+  lip("carbon",.156,.234,.003);
+  const count=[14,5,7,10][style];
+  for(let i=0;i<count;i++){
+    const a=2*Math.PI*i/count;
+    for(const sweep of style===2?[-.14,.14]:[style === 0 ? .22 : 0]){
+      const spoke=new T.BoxGeometry(.018,.181,style===1?.037:.016);
+      const pos=spoke.attributes.position;
+      for(let j=0;j<pos.count;j++){
+        const outer=pos.getY(j)>0;
+        pos.setXYZ(j, pos.getX(j)+(outer ? .148 : .134),pos.getY(j)+.13,
+          pos.getZ(j)*(outer ? .74 : 1.25)+(outer?sweep*.17:0));
+      }
+      spoke.computeVertexNormals();
+      add("rim",spoke.rotateX(a));
+    }
+  }
+  disc("rim",.13,.064,.035);
+  disc("black",.151,.05,.014);
+  disc("alloy",.162,.037,.024,12);
+  disc("black",.176,.024,.006);
+  lip("trim",.179,.022,.003);
+  return finish();
+}
+
 function formulaBody(){
   const {panel,link,add,surface,finish}=assembly(false);
   function loft(key,rows){
-    surface(key,rows.map(([z,x,y,w,h])=>Array.from({length:25},(_,i)=>{
+    // Interpolate section centres and radii separately to fair the bodywork.
+    const curve = new T.CatmullRomCurve3(rows.map(([z,x,y])=>new T.Vector3(x,y,z)));
+    const size = new T.CatmullRomCurve3(rows.map(([, , ,w,h])=>new T.Vector3(w,h,0)));
+    const sections = curve.getPoints((rows.length-1)*5);
+    const radii = size.getPoints(sections.length-1);
+    surface(key,sections.map(({x,y,z},j)=>Array.from({length:25},(_,i)=>{
+      const {x:w,y:h}=radii[j];
       const a=i*Math.PI/12;
       return [x+w*Math.cos(a),y+h*Math.sin(a),z];
     })),true);
@@ -110,11 +170,12 @@ function formulaBody(){
   loft("body",[[-2.76,0,.226,.015,.012],[-2.67,0,.242,.115,.064],
     [-2.19,0,.31,.146,.107],[-1.46,0,.427,.224,.157],[-.84,0,.44,.313,.224],
     [-.25,0,.4,.353,.263],[.44,0,.41,.356,.282],[1.75,0,.32,.147,.173],[2.24,0,.305,.02,.04]]);
-  loft("body",[[.19,0,.546,.168,.09],[.42,0,.688,.193,.339],[.68,0,.652,.213,.32],[1.42,0,.478,.155,.222],[2,0,.41,.078,.073]]);
+  loft("carbon",[[.19,0,.546,.168,.09],[.42,0,.688,.193,.339],[.68,0,.652,.213,.32],[1.42,0,.478,.155,.222],[2,0,.41,.078,.073]]);
   oval("carbon",0,.894,.395,.139,.103,.104);
   oval("black",0,.631,-.09,.263,.09,.447);
-  oval("gold",0,.767,.016,.144,.157,.16);
-  oval("glass",0,.788,-.069,.148,.071,.113);
+  oval("trim",0,.767,.016,.144,.157,.16);
+  oval("glass",0,.788,-.078,.148,.061,.117);
+  oval("body",0,.855,.016,.122,.075,.136);
   link("carbon",[0,.628,-.569],[0,.86,-.44],.023);
   for(let i=0;i<24;i++){
     const point=j=>[.267*Math.sin(j*Math.PI/24),.859,-.44*Math.cos(j*Math.PI/24)];
@@ -124,15 +185,21 @@ function formulaBody(){
   for(const side of sides){
     loft("body",[[-.565,side*.47,.36,.195,.123],[-.4,side*.47,.348,.287,.205],
       [.15,side*.425,.34,.323,.243],[.68,side*.37,.306,.273,.191],[1.45,side*.22,.218,.103,.08]]);
-    oval("black",side*.476,.364,-.56,.196,.104,.038);
+    oval("carbon",side*.47,.36,-.563,.2,.125,.033);
+    oval("black",side*.47,.365,-.586,.176,.093,.021);
+    loft("carbon",[[-.49,side*.467,.241,.131,.029],[-.25,side*.455,.217,.243,.084],
+      [.19,side*.422,.211,.29,.124],[.75,side*.369,.195,.234,.079],[1.42,side*.22,.188,.092,.041]]);
     link("carbon",[side*.268,.86,.007],[side*.27,.607,.302],.035);
     link("carbon",[side*.26,.596,-.43],[side*.549,.665,-.385],.013);
     panel("body",side*.562,.68,-.38,.185,.068,.091,.026);
     panel("ice",side*.56,.684,-.33,.134,.042,.01,.005);
     link("silver",[side*.27,.531,-.48],[side*.182,.435,-1.735],.009);
     link("carbon",[side*.76,.143,-.595],[side*.76,.143,1.327],.022);
-    panel("carbon",side*.961,.163,-2.447,.026,.25,.521,.012);
-    panel("body",side*.491,.818,2.242,.035,.416,.426,.015);
+    loft("carbon",[[-2.756,side*.956,.081,.009,.014],[-2.55,side*.956,.134,.014,.077],
+      [-2.29,side*.956,.193,.014,.129],[-2.215,side*.956,.201,.009,.107]]);
+    loft("carbon",[[-.59,side*.603,.139,.145,.038],[-.05,side*.633,.159,.133,.061],
+      [.55,side*.58,.153,.171,.049],[1.35,side*.382,.135,.125,.033]]);
+    panel("carbon",side*.491,.818,2.242,.035,.416,.426,.015);
     link("carbon",[side*.115,.302,1.885],[side*.116,.742,2.235],.039);
     for(const z of [-1.78,1.78]){
       for(const y of [.215,.455])for(const end of [-.32,.32])
@@ -142,9 +209,22 @@ function formulaBody(){
     for(let i=0;i<7;i++)panel("trim",side*.47,.573-i*.004,.058+i*.06,.183,.013,.025,.005,0,side*.25);
     for(let i=0;i<4;i++)panel("carbon",side*(.09+i*.13),.132,1.988,.016,.165,.688,.004,-.15);
   }
-  for(let j=0;j<4;j++) panel(j===2?"body":"carbon",0,.083+j*.044,-2.64+j*.107,1.924,.031,.19,.014,-.23);
-  panel("carbon",0,.74,2.229,.967,.071,.359,.031,-.18);
-  panel("body",0,.907,2.35,.954,.043,.169,.018,-.39);
+  // Cambered multi-element wings, swept back at the tips.
+  function wing(key,y,z,span,chord,rise,sweep){
+    const rows=[];
+    for(let i=-16;i<=16;i++){
+      const u=i/16, tip=u*u;
+      rows.push(Array.from({length:21},(_,j)=>{
+        const a=j*Math.PI/10, t=(1-Math.cos(a))/2;
+        return [span*u,y+.035*tip+rise*t*t+.014*Math.sin(a)*(1.4-t),
+          z+sweep*tip+chord*t];
+      }));
+    }
+    surface(key,rows);
+  }
+  for(let j=0;j<4;j++) wing(j===2?"body":"carbon",.079+j*.042,-2.768+j*.102,.962,.159,.035,.075);
+  wing("carbon",.735,2.035,.493,.366,.123,.024);
+  wing("body",.846,2.273,.493,.179,.102,.024);
   panel("red",0,.225,2.302,.09,.137,.055,.01);
   for(const [key,r,z] of [["silver",.068,2.295],["black",.054,2.309]])
     add(key,new T.CylinderGeometry(r,r,.215,32).rotateX(Math.PI/2).translate(0,.428,z));

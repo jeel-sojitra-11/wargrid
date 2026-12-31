@@ -1,8 +1,8 @@
 import * as T from "three/webgpu";
 import { paint } from "./art";
-import { seed, blockSeed, districtType } from "./drive";
+import { seed, blockSeed, districtType, roadScale } from "./drive";
 import { box, quad, shadow, cullBatches } from "./mesh";
-import { streamedBlocks } from "./blocks";
+import { streamedBlocks, footprint } from "./blocks";
 import { bridgeName,castShade,facadeName } from "./infrastructure";
 import { region } from "./locations";
 
@@ -239,9 +239,17 @@ function tunnel(b,lib,r,rock){
   }
 }
 
+// Crossings span the road, so expand across their centreline instead of
+// shrinking them with the lots. Elevated viaducts keep their full block span.
+const tunnelSpan = new T.Matrix4().makeScale(roadScale,1,1)
+  .setPosition(56*(roadScale-1),0,0);
+const bridgeSpan = new T.Matrix4().makeScale(1,1,roadScale)
+  .setPosition(0,0,56*(1-roadScale));
+
 export function seaside(scene,lib,{pavement,grass,palm,tree,fronts,windows}){
   const rock=italy ? limestone(lib) : null;
   const stream=streamedBlocks(scene,(b,i,j)=>{
+    b.transform=footprint;
     const r=seed(blockSeed(i,j)^region.time);
     const canal=i%9===0;
     const shore=(i-1)%9===0;
@@ -268,8 +276,10 @@ export function seaside(scene,lib,{pavement,grass,palm,tree,fronts,windows}){
         block(b,0xa48e76,s*25,.47,10,18,.32,2);
         for(let k=0;k<(tropic?2:1);k++)yacht(b,s*(26-k*8),-2,italy?5.5:8+r()*2);
       }
+      b.transform=tropic ? bridgeSpan : tunnelSpan;
       if(tropic&&j%4===-1)bridge(b);
       if(italy&&j%5===-2)tunnel(b,lib,r,rock);
+      b.transform=footprint;
     }else{
       b.add(box,garden?grass:pavement,white,0,.08,0,91,.16,91);
       if(!shore&&!garden&&!italy){
@@ -346,6 +356,7 @@ export function seaside(scene,lib,{pavement,grass,palm,tree,fronts,windows}){
         b.cube(lights,x+u*2.5,h,z+v*2.5,1.1,.17,.5,a*axis);
       }
     }
+    b.transform=null;
     if(shore&&!italy)viaduct(b,j);
   });
   stream.cull=(cam,economical)=>cullBatches(scene,cam,economical);

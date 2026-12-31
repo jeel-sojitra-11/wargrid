@@ -1,7 +1,7 @@
 import * as T from "three/webgpu";
 import { driver, sculpt } from "./driver";
 import { paint } from "./art";
-import { clamp, damp, seed } from "./drive";
+import { clamp, damp, seed, rpmLimit, redline } from "./drive";
 
 // The original closed loft has a painted cap below the Aurora's glass blister.
 // Drop only its interior vertices to form a footwell inside the unchanged sill.
@@ -24,35 +24,35 @@ function cluster(){
   map.minFilter=T.LinearFilter;
   map.userData.instruments=true;
   const ctx=map.image.getContext("2d");
-  let prev="",last=0;
-  function refresh(c,t){
-    if(t-last<1/30 && last)return;
-    last=t;
-    const speed=Math.round(Math.hypot(c.v,c.lat)*3.6), rpm=Math.round(c.rpm/25)*25;
-    const gear=c.gear<0?"R":String(c.gear);
-    const key=[speed,rpm,gear,Math.round(c.boost)].join("/");
-    if(key===prev)return;
-    prev=key;
+  function refresh(reading) {
+    const { speed, rpm, gear, boost } = reading;
+    const prev = map.userData.reading;
+    if (prev && prev.speed === speed && prev.rpm === rpm &&
+        prev.gear === gear && prev.boost === boost) return;
     const ink="#e7f5ff",gold="#ffc36b";
     ctx.fillStyle="#060c14";ctx.fillRect(0,0,768,224);
     function type(text,x,y,size,col=ink){
       ctx.font="bold "+size+"px Arial";ctx.textAlign="center";ctx.fillStyle=col;ctx.fillText(text,x,y);
     }
-    for(let i=0;i<80;i++){
-      const x=48+i*8.45, y=59+Math.abs(i-40)*.61;
-      ctx.fillStyle=i<rpm/100?(i>=70?"#ff3636":gold):"#2c3e53";
-      ctx.fillRect(x,y-17,6.55,i%10===0?29:18);
-      if(i%10===0)type(String(i/10),x,y-24,20,i>=70?"#ff5451":ink);
+    const segments = rpmLimit / 100;
+    const pitch = 684 / segments;
+    for (let i = 0; i < segments; i++) {
+      const x = 42 + i * pitch;
+      const lit = i < Math.round(rpm / 100);
+      const hot = i * 100 >= redline;
+      ctx.fillStyle = lit ? (hot ? "#ff3636" : gold) : "#2c3e53";
+      ctx.fillRect(x, 37, pitch - 1.6, i % 10 === 0 ? 30 : 22);
+      if (i % 10 === 0) type(i / 10, x + 3, 29, 23, hot ? "#ff6666" : ink);
     }
-    type(speed,369,167,108);
-    type("KM/H",365,196,21);
-    type(gear,583,170,83,gold);
-    type(c.gear<0?"REVERSE":"GEAR",585,197,17);
-    type(rpm,157,140,38);
-    type("RPM",157,168,18);
-    ctx.fillStyle="#2a3540";ctx.fillRect(78,188,157,6);
-    ctx.fillStyle="#44daff";ctx.fillRect(78,188,c.boost*1.57,6);
-    map.userData.reading={speed,gear,rpm};
+    type(speed,384,166,112);
+    type("KM/H",384,201,25);
+    type(gear,615,163,88,gold);
+    type(gear === "R" ? "REVERSE" : "GEAR",615,199,23);
+    type(rpm,150,135,49);
+    type("RPM",150,166,22);
+    ctx.fillStyle="#2a3540";ctx.fillRect(72,187,156,8);
+    ctx.fillStyle="#44daff";ctx.fillRect(72,187,boost*1.56,8);
+    map.userData.reading = reading;
     map.needsUpdate=true;
   }
   return {map,refresh};
@@ -159,7 +159,7 @@ export function cockpit(shell){
   const eye=new T.Vector3();
   return {
     setRoofOpen(open){roofOpen=open;},
-    update(c,inside,dt,t){
+    update(c,inside,dt,gauges){
       const acceleration=previous==null||!dt?0:(previous-c.v)/dt;
       force=damp(force,clamp(acceleration/16,-1,1),8,dt);
       previous=c.v;
@@ -172,7 +172,7 @@ export function cockpit(shell){
       cabin.roof.visible=!roofOpen;
       cabin.display.visible=inside;
       for(const mirror of cabin.mirrors)mirror.visible=inside;
-      if(inside)cabin.screen.refresh(c,t);
+      if(inside)cabin.screen.refresh(gauges);
     },
     place(camera,c,t){
       const roll=clamp(c.spin,-1,1);

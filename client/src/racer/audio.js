@@ -15,8 +15,8 @@ const voices={
 // Fixed exhaust voicing for each engine. The V12 opens up under load,
 // while the Formula's shorter pipes emphasize the upper harmonics.
 const exhaustVoices={
-  aurora:{pipeHz:.79,brightness:1.18,bass:1.66,volume:1.21,popGain:1.25},
-  formula:{pipeHz:1.24,brightness:1.48,bass:1.14,volume:1.23,popGain:1.18},
+  aurora:{pipeHz:.79,brightness:1.18,bass:1.66,volume:2.8,popGain:1.8},
+  formula:{pipeHz:1.24,brightness:1.48,bass:1.14,volume:2.85,popGain:1.75},
 };
 const stock={pipeHz:1,brightness:1,bass:1,volume:1,popGain:1};
 
@@ -126,7 +126,14 @@ export function engineMix(ctx) {
   limiter.ratio.value = 8;
   limiter.attack.value = 0.003;
   limiter.release.value = 0.115;
-  limiter.connect(master);
+  // Leave room for transients above unity at the compressor output.
+  // Round off the loudest peaks before the final mute and volume envelope.
+  const ceiling = ctx.createWaveShaper();
+  ceiling.curve = Float32Array.from({ length: 2049 }, (_, i) =>
+    Math.tanh((i / 1024 - 1) * 2.7),
+  );
+  ceiling.connect(master);
+  limiter.connect(gain(ceiling, .5));
   const mix = filter(limiter, "highpass", 32, 0);
   const exhaust = gain(mix);
   const pipe = filter(exhaust, "peaking", 127, 0.92, 4.8);
@@ -256,7 +263,7 @@ export function engineMix(ctx) {
     const preview=s.home?clamp(((s.revUntil||0)-performance.now())/1500,0,1):0;
     const audible = s.sound && !s.paused && (!s.home || preview>0);
     if (audible !== enabled) {
-      ramp(master.gain, audible ? 0.74 : 0, 0.012);
+      ramp(master.gain, audible ? 0.97 : 0, 0.012);
       enabled = audible;
     }
     const salute = s.salute ?? 0;

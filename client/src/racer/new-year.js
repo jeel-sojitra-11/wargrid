@@ -1,5 +1,5 @@
 import * as T from "three/webgpu";
-import { seed, block, clamp } from "./drive";
+import { seed, block, clamp, roadScale } from "./drive";
 import { gantryFace, castShade } from "./infrastructure";
 import { paint } from "./art";
 import { quad, box, lightMap } from "./mesh";
@@ -40,7 +40,7 @@ function decorations(scene) {
     for (let a = 0; a < 2; a++) {
       const yaw = (a * Math.PI) / 2;
       const at = (x, y, z) =>
-        a ? [z - half, y, -x - half] : [x - half, y, z - half];
+        a ? [z - half, y, -x * roadScale - half] : [x * roadScale - half, y, z - half];
       const beam = (color, x, y, z, w, h, d) =>
         b.add(box, steel, color, ...at(x, y, z), w, h, d, yaw);
       const lit = (x, y, z, w, h, d) =>
@@ -73,15 +73,15 @@ function decorations(scene) {
             panel,
             0xffffff,
             ...at(0, 7.64, 14 + 0.5 * sign),
-            21.6,
+            21.6 * roadScale,
             2.25,
             1,
             yaw + (sign < 0 ? Math.PI : 0),
           );
         }
-        beam(black, 0, 7.64, 14, 22.28, 2.38, 0.9);
+        beam(black, 0, 7.64, 14, 22.28 * roadScale, 2.38, 0.9);
         for (const y of [6.47, 8.81])
-          beam(0x778592, 0, y, 14, 22.32, 0.13, 1.16);
+          beam(0x778592, 0, y, 14, 22.32 * roadScale, 0.13, 1.16);
         for (let k = -3; k <= 3; k++) {
           beam(0x303c48, k * 3, 8.99, 14, 0.21, 0.16, 2.18);
           for (const side of [-1, 1]) {

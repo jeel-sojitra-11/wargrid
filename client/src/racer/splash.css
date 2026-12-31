@@ -164,14 +164,18 @@
   }
 }
 
-/* An early Drive Now click hides the menu before the first 3D frame.
-   Keep loading progress visible whenever neither menu covers the artwork. */
-#hud:has(#home:not([hidden]), #overlay:not([hidden])) + #boot.garage-ready {
-  z-index: 0;
+body:has(#boot:not(.complete)) #hud { visibility: hidden; }
+#boot.complete {
+  background: transparent;
   pointer-events: none;
 }
-#hud:has(#home:not([hidden]), #overlay:not([hidden])) + #boot.garage-ready :is(.splash-title, .splash-footer) {
+#boot.complete :is(picture, .splash-title),
+#boot.complete::before,
+#boot.complete #boot-track::after {
   display: none;
+}
+#boot.complete #boot-track::before {
+  transition: none;
 }
 #overlay:not([hidden]) {
   z-index: 2;

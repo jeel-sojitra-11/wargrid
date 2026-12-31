@@ -1,10 +1,10 @@
 import * as T from "three/webgpu";
 import { positionWorld, smoothstep, texture, uv, vec2, vec3, dot, sin } from "three/tsl";
 import { bridgeName, castShade, facadeName } from "./infrastructure";
-import { away } from "./locations";
+import { away, region } from "./locations";
 import { seaside } from "./coasts";
-import { streamedBlocks } from "./blocks";
-import { seed, block, street, districtType, blockSeed } from "./drive";
+import { streamedBlocks, footprint } from "./blocks";
+import { seed, block, districtScale, street, districtType, blockSeed } from "./drive";
 import {
   Batch,
   mesh,
@@ -71,13 +71,17 @@ const windows = new T.MeshStandardMaterial({
   envMapIntensity: 0.36,
 });
 export async function loadArchitecture() {
+  // Como villas use only the third atlas tile and no shop windows.
+  const villas = region.id === "como";
   const [walls, shops, signs, turf, stoneTiles] = await Promise.all([
     new T.ImageLoader().loadAsync(away ? "/racer/places/atlas.webp" : "/racer/facades.webp"),
-    new T.TextureLoader().loadAsync("/racer/storefronts.webp"),
+    villas ? null : new T.TextureLoader().loadAsync("/racer/storefronts.webp"),
     away ? null : new T.TextureLoader().loadAsync("/racer/signs.webp"),
     new T.TextureLoader().loadAsync("/racer/lawn.webp"),
     new T.TextureLoader().loadAsync("/racer/paving.webp"),
   ]);
+  for (const map of [shops, signs, turf, stoneTiles])
+    map?.image.decode?.().catch(() => {});
   for (const map of [turf, stoneTiles]) {
     map.colorSpace = T.SRGBColorSpace;
     map.wrapS = map.wrapT = T.RepeatWrapping;
@@ -92,12 +96,15 @@ export async function loadArchitecture() {
     signs.anisotropy = 8;
     ads.map = signs;
   }
-  shops.colorSpace = T.SRGBColorSpace;
-  shops.anisotropy = 8;
-  windows.map = windows.emissiveMap = away ? paint(1536,380,(ctx,w,h)=>{
-    ctx.drawImage(shops.image,0,0,shops.image.width,shops.image.height/4,0,0,w,h);
-  }) : shops;
+  if (shops) {
+    shops.colorSpace = T.SRGBColorSpace;
+    shops.anisotropy = 8;
+    windows.map = windows.emissiveMap = away ? paint(1536,380,(ctx,w,h)=>{
+      ctx.drawImage(shops.image,0,0,shops.image.width,shops.image.height/4,0,0,w,h);
+    }) : shops;
+  }
   for (let i = 0; i < 4; i++) {
+    if (villas && i !== 2) continue;
     const glass = i === 0 || (!away && i === 2);
     const wall = new T.MeshStandardNodeMaterial({
       metalness: glass ? 0.32 : 0.08,
@@ -381,6 +388,7 @@ function marina(b, r) {
 }
 function skyline(scene, lib) {
   const stream = streamedBlocks(scene, (b, i, j) => {
+    b.transform = footprint;
     const r = seed(blockSeed(i, j)),
       x = 0,
       z = 0,
@@ -1016,6 +1024,7 @@ function district(scene, lib, i, j) {
       );
   }
   const target = b.finish(scene, true);
+  target.scale.set(districtScale, 1, districtScale);
   for (const child of target.children) {
     if (
       [shade, barkMat, flare, fixtures].includes(child.material) ||
@@ -1190,9 +1199,9 @@ export function metropolis(scene, lib) {
         const { batch, i, j } = slots[slot];
         batch.visible = true;
         batch.position.set(
-          (a - i) * block - origin.x,
+          (a + .5 - (i + .5) * districtScale) * block - origin.x,
           0,
-          (b - j) * block - origin.z,
+          (b + .5 - (j + .5) * districtScale) * block - origin.z,
         );
       }
   }

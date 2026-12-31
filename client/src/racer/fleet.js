@@ -247,14 +247,14 @@ export const fleet = [
     "Aurora V12",
     "V12",
     "RWD",
-    0x2065ed,
+    0x8492a2,
     [4.98, 2.19, 1.16, 2.84, 0.381, 0.84, -1.32, -0.44, 0.32, 1.51, 0.61, 0.89],
-    [15.7, 94, 1.08, 6],
-    { pipe: [-0.778, 0.778] },
+    [15.7, 115, 1.08, 6],
+    { highSpeedThrust: 7, pipe: [-0.108, 0.108] },
   ),
   model("formula","Apex","Formula 01","Hybrid V6","RWD",0xf02032,
     [5.54,2,1,3.56,.362,.56,-.91,-.55,.31,1.32,.36,.59],
-    [19,101,1.32,3],{formula:true,track:.828,pipe:[0]}),
+    [19,125,1.32,3],{highSpeedThrust:8,formula:true,track:.828,pipe:[0]}),
 ];
 
 // Keep traffic indices independent of the garage order.

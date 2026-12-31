@@ -1,5 +1,8 @@
 export const block = 112,
-  half = 10.5,
+  half = 13.5,
+  // District models and tarmac were authored for a 21 m road on a 112 m grid.
+  districtScale = (block - 2 * half) / (block - 21),
+  roadScale = half / 10.5,
   step = 1 / 120;
 export const clamp = (x, l, h) => Math.min(h, Math.max(l, x));
 export const mix = (a, b, t) => a + (b - a) * t;
@@ -197,6 +200,19 @@ function constrain(c) {
     }
   }
 }
+export const rpmLimit = 8600;
+export const redline = 7000;
+
+// Sample once after physics, including sideways travel during a drift.
+export function instruments(car) {
+  return {
+    speed: Math.round(Math.hypot(car.v, car.lat) * 3.6),
+    rpm: Math.round(car.rpm),
+    gear: car.gear < 0 ? "R" : String(car.gear),
+    boost: Math.round(clamp(car.boost, 0, 100)),
+  };
+}
+
 const gears = [19, 31, 44, 58, 74, 96];
 export function drive(c, input, wet, spec, dt = step) {
   if (c.verticalSpeed || c.height) {
@@ -233,11 +249,12 @@ export function drive(c, input, wet, spec, dt = step) {
     : clamp(input.steer || 0, -1, 1);
   const maxSteer = 0.61 / (1 + speed * speed * 0.00165);
   const counterSteering = rawSteer * c.steer < -0.005;
+  const fastTurn = clamp((speed - 32) / 25, 0, 1);
   const steerRate = counterSteering
-    ? 16
+    ? 22
     : rawSteer
-      ? 10 - Math.min(speed / 18, 3)
-      : 14;
+      ? input.drift ? 17 : 13 - Math.min(speed / 18, 3) + 4 * fastTurn
+      : 19;
   c.steer = damp(c.steer, rawSteer * maxSteer, steerRate, dt);
 
   const brake = input.back ? 1 : clamp(input.brake || 0, 0, 1);
@@ -288,9 +305,12 @@ export function drive(c, input, wet, spec, dt = step) {
   const baseAccel = spec?.accel ?? 13.1;
   const boostAccel = c.boostPower * (6.25 + baseAccel * 0.5);
   const topSpeed = (spec?.limit ?? 85) + c.boostPower * 19;
+  // Extra top-end pull above 144 km/h. Keep launch, braking and drag unchanged.
+  const highSpeed = clamp((speed - 40) / 70, 0, 1);
+  const thrust = (spec?.highSpeedThrust ?? 0) * highSpeed * highSpeed;
   const accel =
     throttle *
-      (throttle < 0 ? 6.2 : (baseAccel + boostAccel) / (1 + speed * 0.0155)) -
+      (throttle < 0 ? 6.2 : (baseAccel + boostAccel) / (1 + speed * 0.0155) + thrust) -
     c.v * speed * 0.00072;
   // Ease off above the normal limiter when nitro ends.
   const limit = Math.max(topSpeed, c.v - 4 * dt);
@@ -319,12 +339,33 @@ export function drive(c, input, wet, spec, dt = step) {
     20 * (1 - blend) + (input.drift ? 0.3 : 1.78),
     dt,
   );
-  c.spin = clamp(c.spin, -1.92, 1.92);
+  // Assist sustained turns, but keep small high-speed corrections precise.
+  const assist = clamp((c.v - 7) / 10, 0, 1);
+  const lock = clamp(c.steer / maxSteer, -1, 1);
+  const turnRate = (input.drift ? 2.2 : 1.96 + .2 * fastTurn) /
+    (1 + Math.max(0, speed - 60) * .008);
+  const target = lock * Math.abs(lock) * turnRate;
+  const response = !rawSteer || counterSteering ? 10 : input.drift ? 8 : 7 + 4 * fastTurn;
+  // Use the extra steering authority near a junction. On a straight, keep
+  // enough travel along the road to set up a drift before reaching the turn.
+  const junctionDistance = Math.max(Math.abs(c.x - street(c.x)), Math.abs(c.z - street(c.z)));
+  const approach = clamp((half + speed * (.38 + .24 * fastTurn) - junctionDistance) / 12, 0, 1);
+  const authority = !rawSteer || counterSteering ? 1
+    : input.drift ? approach : .55 + .45 * approach;
+  c.spin = damp(c.spin, target, assist * response * authority, dt);
+  c.spin = clamp(c.spin, -2.25, 2.25);
   const lateral = ff + fr;
   const oldLat = c.lat;
   c.lat += (lateral - c.v * c.spin) * dt;
-  c.lat = damp(c.lat, 0, 15 * (1 - blend) + (input.drift ? 0.58 - .29 * blendDrift : 2.55), dt);
-  c.v += oldLat * c.spin * dt;
+  // Let the rear step out, then progressively catch the slide. Releasing
+  // steering or applying opposite lock restores lateral grip more quickly.
+  const slide = clamp((Math.abs(c.lat) / Math.max(4, speed) - .28) / .36, 0, 1);
+  const gripRate = input.drift ? .58 - .29 * blendDrift + slide * 5 : 2.55 + assist * 3;
+  const recovery = !rawSteer || counterSteering ? assist * 4 : 0;
+  c.lat = damp(c.lat, 0, 15 * (1 - blend) + gripRate + recovery, dt);
+  // A powered slide retains more forward momentum than a coasting slide.
+  const transfer = oldLat * c.spin;
+  c.v += transfer * dt * (transfer < 0 && input.drift ? 1 - .48 * forward : 1);
   c.slip = Math.abs(c.lat) / Math.max(4, speed);
   c.drift = driftingNow ? c.drift + dt * speed * c.slip * 12 : 0;
   c.yaw += c.spin * dt;
@@ -338,15 +379,16 @@ export function drive(c, input, wet, spec, dt = step) {
   if (speed > gears[g - 1] && g < 6) g++;
   if (g > 1 && speed < gears[g - 2] * 0.84) g--;
   c.gear = c.v < 0 ? -1 : g;
+  const gearSpeed = g === 6 ? Math.max(gears[5], spec?.limit ?? 0) : gears[g - 1];
   c.rpm = damp(
     c.rpm,
     clamp(
       920 +
-        (speed / gears[g - 1]) * 7120 +
+        (speed / gearSpeed) * 7120 +
         (input.drift ? 1080 : throttle * 260) +
         c.boostPower * 650,
       900,
-      8600,
+      rpmLimit,
     ),
     15,
     dt,
@@ -377,7 +419,7 @@ export class World {
       for (let axis = 0; axis < 2; axis++)
         for (let sign of [-1, 1])
           for (let j = 0; j < 3; j++) {
-            const fixed = i * block + sign * 7.63;
+            const fixed = i * block + sign * 7.63 * roadScale;
             const t = (j - 1) * block * 2 + rng() * 145 - 72;
             // Keep the starting grid clear but populate the adjacent slow lane.
             const besideGrid = i === 0 && !axis && sign < 0 && j === 1;
@@ -434,12 +476,12 @@ export class World {
         dir = a.axis ? -a.sign : a.sign;
       const gap = (street(a[key]) - a[key]) * dir;
       const stop =
-        gap > 12 &&
-        gap < 25 &&
+        gap > half + 1.5 &&
+        gap < half + 14.5 &&
         Math.floor((this.elapsed + 12) / 9) % 2 === a.axis;
       a.hold = Math.max(0, a.hold - dt);
       const target =
-        a.v * (a.hold ? 0 : stop ? clamp((gap - 13) * 0.12, 0, 1) : 1);
+        a.v * (a.hold ? 0 : stop ? clamp((gap - half - 2.5) * 0.12, 0, 1) : 1);
       a.speed ??= a.hold ? 0 : a.v;
       a.brake = !!a.hold || target < a.speed - 0.1;
       a.speed += clamp(target - a.speed, -10 * dt, 3.8 * dt);
@@ -488,7 +530,7 @@ export class World {
           a.v = 0;
         }
       }
-      if (distance(c, this.nodes[this.cp]) < 9.65) this.cp++;
+      if (distance(c, this.nodes[this.cp]) < half - .85) this.cp++;
       this.rank =
         1 +
         this.rivals.filter(

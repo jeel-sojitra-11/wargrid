@@ -142,6 +142,21 @@ try {
       !!apexdrive.scene.getObjectByName("Aurora instruments")?.material.map
         .userData.reading,
   );
+  // Both displays must follow the same physics tick, including gear changes.
+  await p.evaluate(async () => {
+    const panel = apexdrive.scene.getObjectByName("Aurora instruments").material.map;
+    for (let i = 0; i < 12; i++) {
+      await new Promise(requestAnimationFrame);
+      const { speed, rpm, gear } = panel.userData.reading;
+      const car = apexdrive.world.car;
+      if (speed !== Math.round(Math.hypot(car.v, car.lat) * 3.6) ||
+          speed !== Number(document.getElementById("speed").textContent) ||
+          rpm !== Math.round(car.rpm) ||
+          gear !== (car.gear < 0 ? "R" : String(car.gear))) {
+        throw new Error("Cockpit gauges out of sync with driving data");
+      }
+    }
+  });
   await p.setViewportSize({ width: 390, height: 844 });
   await p.waitForTimeout(900);
   await p.screenshot({ path: ".qa/nightshift-mobile.jpg" });

@@ -1,6 +1,8 @@
 import * as T from "three/webgpu";
 import { Batch } from "./mesh";
-import { block } from "./drive";
+import { block, districtScale } from "./drive";
+
+export const footprint = new T.Matrix4().makeScale(districtScale, 1, districtScale);
 
 // Each cell owns only a CPU recipe. Draw all loaded cells with one instanced
 // draw per geometry/material, keeping buffers across cell and origin changes.

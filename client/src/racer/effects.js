@@ -3,7 +3,7 @@ import * as T from "three/webgpu";
 import { mesh, ground, quad, box, flare, group, lightMap } from "./mesh";
 import { paint } from "./art";
 import { newYear } from "./new-year";
-import { seed, clamp } from "./drive";
+import { seed, clamp, half } from "./drive";
 export function effects(scene) {
   const celebrate = newYear(scene);
   const gate = group(scene),
@@ -37,9 +37,9 @@ export function effects(scene) {
   );
   label.scale.set(8, 1.68, 1);
   for (const side of [-1, 1]) {
-    mesh(gate, box, strip, side * 9.27, 3.6, 0).scale.set(0.188, 7.2, 0.188);
-    mesh(gate, quad, luminous, side * 9.27, 3.7, 0).scale.set(2.66, 12, 1);
-    ground(gate, luminous, 3, 13, side * 9.27, 0, 0.12);
+    mesh(gate, box, strip, side * (half - 1.23), 3.6, 0).scale.set(0.188, 7.2, 0.188);
+    mesh(gate, quad, luminous, side * (half - 1.23), 3.7, 0).scale.set(2.66, 12, 1);
+    ground(gate, luminous, 3, 13, side * (half - 1.23), 0, 0.12);
   }
   const skids = new T.InstancedMesh(
     quad,

@@ -1,5 +1,5 @@
 import * as T from "three/webgpu";
-import { seed, block, street, distance } from "./drive";
+import { seed, block, districtScale, street, distance } from "./drive";
 import { quad, flare, shadow, subGeometry } from "./mesh";
 import { coachwork } from "./coachwork";
 import { fleet, commuter, shuttle } from "./fleet";
@@ -194,9 +194,19 @@ export function life(parent, lib) {
   const passengers=occupants(parent);
   const MAX_VEH = 44;
   const lineup = [commuter, shuttle, fleet[7], fleet[1], fleet[8], fleet[10]];
-  const drawVehicle = lineup.map((v) =>
-    vehicleRig(parent, coachwork(v, true), MAX_VEH),
-  );
+  // Build visible models immediately, then warm the rest one at a time.
+  const drawVehicle = new Array(lineup.length);
+  function prepare(type) {
+    return drawVehicle[type] ??= vehicleRig(parent, coachwork(lineup[type], true), MAX_VEH);
+  }
+  function warmTraffic() {
+    const type = lineup.findIndex((_, i) => !drawVehicle[i]);
+    if (type < 0) return;
+    prepare(type)(null, 0);
+    requestIdleCallback(warmTraffic, { timeout: 1200 });
+  }
+  if (window.requestIdleCallback)
+    requestAnimationFrame(() => requestIdleCallback(warmTraffic, { timeout: 1200 }));
   const counts = new Uint8Array(lineup.length);
   const plateMap = paint(192, 80, (p) => {
     p.fillStyle = "#e8e8d9";
@@ -318,8 +328,8 @@ export function life(parent, lib) {
     let walkers = 0;
     for (const p of people) {
       const u = (p.a + t * p.speed) % 162;
-      const along = 15 + (u > 81 ? 162 - u : u);
-      const cross = p.side * p.b;
+      const along = block/2 + (15 + (u > 81 ? 162 - u : u) - block/2) * districtScale;
+      const cross = p.side * (block/2 + (p.b - block/2) * districtScale);
       const axis = p.axis;
       const baseX = street(c.x),
         baseZ = street(c.z);
@@ -408,7 +418,7 @@ export function life(parent, lib) {
       const car = lineup[type];
       const colors =
         type === 0 ? taxiColors : type === 1 ? vanColors : coupeColors;
-      drawVehicle[type](
+      prepare(type)(
         counts[type]++,
         a.x,
         0,

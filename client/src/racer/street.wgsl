@@ -68,11 +68,13 @@ fn sky(dir:vec3f,rain:f32)->vec3f{
   return mix(haze,base,smoothstep(-0.02,0.064,dir.y))+warm*disk*pow(1-rain,3);
 }
 // Dry aggregate gets diffuse illumination only. Rain darkens the binder.
-fn asphalt(p:vec2f)->vec3f {
-  let tile=textureSample(albedo,surfaceSampler,p*vec2f(1.,-1.)/112.+0.5).rgb;
+fn asphalt(p:vec2f,scale:f32)->vec3f {
+  let local=(fract(p/112.+0.5)-0.5)*112.;
+  let roadUV=p-local*(1.-1./scale)*(1.-smoothstep(vec2f(16.),vec2f(54.),abs(local)));
+  let tile=textureSample(albedo,surfaceSampler,roadUV*vec2f(1.,-1.)/112.+0.5).rgb;
   let grit=textureSample(ripples,linear,p*0.093).rg-0.5;
   let wear=textureSample(ripples,linear,p*0.0025).b-0.5;
-  let lane=abs(fract(p/112.+0.5)-0.5)*112.;
+  let lane=abs(local)/scale;
   let edge=min(lane.x,lane.y);
   let grain=1.+grit.x*0.57+grit.y*0.33+wear*0.095;
   let occlusion=1.-0.35*smoothstep(7.9,10.5,edge);
@@ -100,7 +102,7 @@ fn waterColor(p:vec2f,dir:vec3f,screen:vec4f)->vec3f {
   var rgb=v.color.rgb;
   var alpha=v.color.a;
   if(kind==6){
-    rgb=asphalt(v.pos.xz);
+    rgb=asphalt(v.pos.xz,d.offset.x);
   }else if(kind==7){
     rgb=waterColor(v.pos.xz,dir,f.reflected*vec4f(v.pos,1));
   }else{

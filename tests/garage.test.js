@@ -82,3 +82,46 @@ test("only Aurora and Formula are selectable, with five tune levels and wet-sens
     assert.ok(grip(2,1)<grip(0,1));
   }
 });
+
+test("both garage cars reach their tuned speed, boost beyond it and brake", () => {
+  for (const base of garageCars) {
+    for (const engine of [1, 5]) {
+      const spec = buildSpec(base, { engine, brakes: 1, tire: 0 }, 0);
+      const car = spawn();
+      for (let i = 0; i < 120 * 25; i++) drive(car, { go: true }, 0, spec);
+      assert.equal(car.v, spec.limit);
+      assert.ok(car.rpm < 8600);
+      for (let i = 0; i < 120 * 4; i++)
+        drive(car, { go: true, boost: true }, 0, spec);
+      assert.ok(car.v > spec.limit && car.v <= spec.limit + 19);
+      for (let i = 0; i < 120 * 2; i++) drive(car, { back: true }, 0, spec);
+      assert.ok(car.v < spec.limit);
+    }
+  }
+});
+
+test("fast junction turns settle on the exit road in both directions", () => {
+  for (const spec of garageCars) {
+    for (const direction of [-1, 1]) {
+      function turn(drift) {
+        const car = Object.assign(spawn(0, 38.5), { v: 55 });
+        const input = { go: true, left: direction < 0, right: direction > 0, drift };
+        let frames = 0;
+        while (direction * car.yaw < 1.4 && frames < 150) {
+          drive(car, input, .5, spec);
+          assert.equal(car.impact, 0);
+          frames++;
+        }
+        const slide = car.slip;
+        for (let i = 0; i < 60; i++) drive(car, { go: true }, .5, spec);
+        assert.equal(car.impact, 0);
+        assert.ok(Math.abs(car.yaw - direction * Math.PI / 2) < .08);
+        assert.ok(car.slip < .03 && Math.abs(car.spin) < .05);
+        assert.ok(car.v > 40);
+        return { frames, slide };
+      }
+      const grip = turn(false), drift = turn(true);
+      assert.ok(drift.frames < grip.frames && drift.slide > grip.slide);
+    }
+  }
+});

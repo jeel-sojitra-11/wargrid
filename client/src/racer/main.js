@@ -2,7 +2,7 @@ import { canvas, renderer, deviceReady } from "./device";
 import { region, away } from "./locations";
 import { createView } from "./stream";
 import * as T from "three/webgpu";
-import { World, step, damp, angle, clamp, street } from "./drive";
+import { World, step, damp, angle, clamp, street, instruments } from "./drive";
 import { library, car } from "./mesh";
 import { atmosphere } from "./sky";
 import { loadArchitecture, metropolis } from "./city";
@@ -41,7 +41,13 @@ function progress(value) {
 }
 function showGame() {
   progress(100);
-  boot.remove();
+  // Reveal the game immediately. Only the completed meter fades out.
+  boot.classList.add("complete");
+  document.getElementById("boot-label").textContent = region.name;
+  const footer = boot.querySelector(".splash-footer");
+  footer.animate([{ opacity: 1 }, { opacity: 0 }], 250).finished
+    .then(() => boot.remove(), () => boot.remove());
+  document.getElementById('hud').inert = false;
   if (import.meta.env.PROD && "serviceWorker" in navigator)
     navigator.serviceWorker.register("/offline.js").catch(() => {});
 }
@@ -54,28 +60,20 @@ async function init() {
   // Each completed resource group advances the meter, in any network order.
   let loaded = 0;
   function ready(result) {
-    progress(10 + ++loaded * 15);
+    progress(10 + ++loaded * 13);
     return result;
   }
   const gpu = deviceReady.then(ready);
   let player;
   const audio = motor();
   const hud = setup(world, state, input, () => player, audio);
-  // Show the usable garage over the existing artwork while the first
-  // GPU frame is prepared. Direct drives still wait for a rendered road.
-  if (state.home) {
-    boot.classList.add("garage-ready");
-    document.getElementById("instruments").hidden = true;
-    performance.mark("garage-ready");
-  }
-  const [lib, sky] = await Promise.all([
-    library().then(ready),
-    atmosphere(scene, renderer, camera).then(ready),
-    loadArchitecture().then(ready),
-  ]);
-
+  document.getElementById('hud').inert = true;
+  if (state.home) document.getElementById('instruments').hidden = true;
+  const meshes = library().then(ready);
+  const atmosphereReady = atmosphere(scene, renderer, camera).then(ready);
+  const architecture = loadArchitecture().then(ready);
   const collection=new Map();
-  let spec;
+  let spec, lib;
   state.applySetup=()=>{
     const base=fleet[state.model];
     player?.root.removeFromParent();
@@ -89,12 +87,18 @@ async function init() {
     spec=buildSpec(base,state.setup,state.wet);
     state.snap=true;
   };
-  state.applySetup();
-
-  const city = metropolis(scene, lib);
-  const animate = life(scene, lib);
+  // Build the car as soon as the mesh pack is available, independently of
+  // the map textures and adapter. Only the first draw requires all three.
+  const playerReady = meshes.then(models => {
+    lib = models;
+    state.applySetup();
+  }).then(ready);
+  const cityReady = Promise.all([meshes, architecture]).then(([models]) =>
+    metropolis(scene, models),
+  ).then(ready);
+  const [sky, city] = await Promise.all([atmosphereReady, cityReady, playerReady, gpu]);
+  let animate;
   const trails = effects(scene);
-  await gpu;
   let lens, streetView, fast;
   const supportsStreet =
     renderer.backend.isWebGPUBackend &&
@@ -245,7 +249,8 @@ async function init() {
     if (view.rebased) needsMirror = true;
     const flash = audio.update(world.car, state, dt);
     const inside=state.view===3 && !!player.cabin;
-    player.update(c, flash, inside, dt, state.t, state.rain);
+    const gauges = state.home ? null : instruments(c);
+    player.update(c, flash, inside, dt, gauges, state.rain);
     city(view, state.t, world.elapsed);
     const speed = Math.abs(c.v);
     const bp = c.boostPower || 0;
@@ -326,17 +331,23 @@ async function init() {
       const radius = (portrait ? 3.22 : 4.65) * (spec.formula?1.12:1) / camera.aspect;
       camera.fov = portrait ? 100 : 45;
       const range = radius / Math.tan(camera.fov*Math.PI/360);
-      camera.position.set(c.x-Math.sin(a)*range,spec.id==="aurora" && state.roofOpen ? 1.14+range*.285 : 1.08+range*.135,c.z+Math.cos(a)*range);
+      const height = spec.formula ? 1.08 + range * .135
+        : state.roofOpen ? 1.14 + range * .285 : .82 + range * .045;
+      camera.position.set(c.x-Math.sin(a)*range,height,c.z+Math.cos(a)*range);
       camera.lookAt(c.x,.58,c.z);
       if(portrait) camera.setViewOffset(innerWidth,innerHeight,0,innerHeight*.26,innerWidth,innerHeight);
-      else camera.translateX(-radius*camera.aspect*.29);
+      else camera.setViewOffset(innerWidth,innerHeight,-innerWidth*.16,0,innerWidth,innerHeight);
     }
     camera.userData.rear=inside;
     const rear=inside?player.cabin.place(camera,c,state.t):null;
     const rearDue=inside&&(snap || serial%(state.economical?5:3)===0 ||needsMirror);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    animate(view, state.t, camera, state.economical);
+    // Present the parked car and city before constructing the traffic fleet.
+    if (serial || !state.home) {
+      animate ??= life(scene, lib);
+      animate(view, state.t, camera, state.economical);
+    }
     trails(view, state, camera, dt);
     city.cull(camera, state.economical);
     sky.update(state.t, dt, state.rain, view, state.cloudCover, state.snow, state.economical);
@@ -363,7 +374,7 @@ async function init() {
       lens.render(scene, camera, state.rain);
     }
     serial++;
-    hud();
+    hud(gauges);
     if (serial === 1) {
       performance.mark("first-render");
       showGame();
@@ -405,7 +416,6 @@ async function init() {
   render(performance.now());
 }
 init().catch((e) => {
-  boot.classList.remove("garage-ready");
   console.error(e);
   document.getElementById("boot-label").textContent = (away ? region.name : "Tokyo")+" couldn't load";
   track.hidden = percent.hidden = true;

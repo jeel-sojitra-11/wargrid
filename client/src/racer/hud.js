@@ -1,7 +1,10 @@
 import {
   spawn,
+  rpmLimit,
+  redline,
   routes,
   block,
+  half,
   distance,
   angle,
   districtType,
@@ -11,6 +14,7 @@ import {
 } from "./drive";
 import "./hud.css";
 import "./home.css";
+import { createCredits } from "./credits";
 import { region, away, destinations } from "./locations";
 import { garageCars as fleet, rimStyles, compounds, buildSpec, paints, selectedColor } from "./fleet";
 const lime = "#dbff39",
@@ -55,10 +59,10 @@ function dial(ctx, rpm) {
     p.strokeStyle = col;
     p.stroke();
   }
-  stroke(0, 8.5, 111, 2, "#ffffff60");
-  stroke(0, 8.5, 102, 11, "#18202bad");
-  stroke(7, 8.5, 102, 11, "#fc394a");
-  stroke(0, rpm / 1000, 102, 11, rpm > 7350 ? "#ff5245" : lime);
+  stroke(0, rpmLimit / 1000, 111, 2, "#ffffff60");
+  stroke(0, rpmLimit / 1000, 102, 11, "#18202bad");
+  stroke(redline / 1000, rpmLimit / 1000, 102, 11, "#fc394a");
+  stroke(0, rpm / 1000, 102, 11, rpm >= redline ? "#ff5245" : lime);
   for (let i = 0; i < 43; i++) {
     p.save();
     p.rotate(rad(i / 5));
@@ -127,8 +131,8 @@ function map(canvas, w, full) {
           for (let b = 0; b < 2; b++)
             p.fillRect(x + 11 + a * 48, z + 11 + b * 48, 42, 42);
       p.fillStyle = scale < 0.5 ? "#526273" : "#77838c";
-      p.fillRect(x - 6, z - 6, block + 12, 12);
-      p.fillRect(x - 6, z - 6, 12, block + 12);
+      p.fillRect(x - half, z - half, block + 2*half, 2*half);
+      p.fillRect(x - half, z - half, 2*half, block + 2*half);
     }
   const path = w.cp
     ? [w.nodes[w.cp - 1], ...w.nodes.slice(w.cp)]
@@ -216,6 +220,7 @@ export function setup(w, s, input, getPlayer, audio) {
     menu = "",
     lastTick = -1,
     lastMap = -1,
+    lastRpm = -1,
     lastSpeed = "";
   function label(id, value) {
     const element = $(id);
@@ -248,11 +253,12 @@ export function setup(w, s, input, getPlayer, audio) {
     held.clear();
     for (const key in input) input[key] = false;
   }
+  const credits = createCredits();
   const home=document.createElement("section");
   home.id="home";
   let rotationDrag;
   home.addEventListener("pointerdown",e=>{
-    if(!e.isPrimary || e.button!==0 || e.target.closest(".custom"))return;
+    if(!e.isPrimary || e.button!==0 || e.target.closest(".custom, #openCredits"))return;
     home.setPointerCapture(e.pointerId);
     rotationDrag={id:e.pointerId,x:e.clientX,angle:s.previewAngle};
     home.classList.add("rotating");
@@ -309,18 +315,33 @@ export function setup(w, s, input, getPlayer, audio) {
       Object.assign(w.car,spawn(x,z),{yaw});
     }
     s.home=true;
-    if(s.previewAngle==null)s.previewAngle=-2.21;
+    if(s.previewAngle==null)s.previewAngle=v.formula ? -2.47 : .77;
     s.view=0;
     s.inspect=false;
     home.hidden=false;
+    const level = (label, value) => `<div class="setup-level">
+      <span>${label}</span>
+      <span class="setup-bars" aria-hidden="true">${[1,2,3,4,5].map(i =>
+        `<i class="${i <= value ? "filled" : ""}"></i>`).join("")}</span>
+      <b>Lv ${value}</b></div>`;
     home.innerHTML=`<div class="home-brand">${title}</div>
     <div class="custom">
     ${main?`<small>MAIN MENU &nbsp; / &nbsp; ${region.name}</small>
     <h1>${v.name}</h1><p class="engineInfo">${v.make} · ${v.engine} · ${v.layout}</p>
     <button id="free">Drive Now <span>→</span></button>
     <button id="openGarage">Garage <span>${fleet.length} cars · Customize ›</span></button>
-    <button id="raceNow">Start race <span>⚑</span></button>
-    <button id="options">Settings <span>Graphics · Audio ›</span></button>`:`
+    <button id="options">Settings <span>Graphics · Audio ›</span></button>
+    <section class="car-specs" aria-label="Current car setup">
+      <div class="spec-values">
+        <div><span>Top speed</span><strong>${Math.round(tuned.limit*3.6)} <span class="speed-unit">km/h</span></strong></div>
+        <div><span>Tires</span><strong>${compounds[build.tire]}</strong></div>
+      </div>
+      ${level("Engine",build.engine)}
+      ${level("Brakes",build.brakes)}
+    </section>
+    <div class="creator-credit"><span>Created by <strong>Jeel Sojitra</strong></span>
+      <button id="openCredits" aria-haspopup="dialog" aria-controls="credits">Credits ${icon("right")}</button>
+    </div>`:`
     <div class="garageNav"><button id="toMenu">‹ Main menu</button><small>GARAGE &nbsp; 0${s.model+1} / 0${fleet.length}</small></div>
     <select id="carList" aria-label="Choose car">${fleet.map((car,i)=>`<option value="${i}" ${s.model===i?"selected":""}>${car.make} ${car.name}</option>`).join("")}</select>
     <p class="engineInfo">${v.engine} · ${v.layout} · ${Math.round(tuned.limit*3.6)} km/h</p>
@@ -345,15 +366,16 @@ export function setup(w, s, input, getPlayer, audio) {
     </div><span class="dragHint">↔ &nbsp; Drag to rotate</span>`;
     $("free").onclick=leaveHome;
     if(main){
+      $("openCredits").onclick=()=>credits.showModal();
       $("openGarage").onclick=()=>garage();
       $("options").onclick=()=>show("settings");
-      $("raceNow").onclick=()=>{leaveHome();start();};
       return;
     }
     $("toMenu").onclick=()=>garage("main");
     $("carList").onchange=e=>{
       s.model=Number(e.target.value);
       localStorage.setItem("apexdrive-car",current().id);
+      s.previewAngle=null;
       loadCar();garage();
     };
     for(const el of home.querySelectorAll("[data-tab]"))el.onclick=()=>{tab=el.dataset.tab;garage();};
@@ -568,6 +590,7 @@ export function setup(w, s, input, getPlayer, audio) {
   });
   window.addEventListener("pointerdown", () => audio.unlock(), { once: true });
   window.addEventListener("keydown", (e) => {
+    if (credits.open) return;
     if (e.altKey || e.ctrlKey || e.metaKey || e.repeat || e.code === "Tab")
       return;
     if (
@@ -624,8 +647,34 @@ export function setup(w, s, input, getPlayer, audio) {
     release();
     if (w.mode === "race" || w.mode === "grid") show("settings");
   });
-  garage("main");
-  return function update() {
+  if (new URLSearchParams(location.search).get("drive") === "1") s.home = false;
+  else garage("main");
+  function updateGauges(gauges, c) {
+    const speed = String(gauges.speed);
+    if (speed !== lastSpeed) {
+      $("speed").innerHTML =
+        "<span>" +
+        "0".repeat(Math.max(0, 3 - speed.length)) +
+        "</span>" +
+        speed;
+      lastSpeed = speed;
+    }
+    const reversing = gauges.gear === "R";
+    $("gear").classList.toggle("reverse", reversing);
+    label("gear", reversing ? "REVERSE" : gauges.gear);
+    const nitroFill = $("nitroFill");
+    if (nitroFill) {
+      const pct = gauges.boost;
+      nitroFill.style.transform = "scaleX(" + pct / 100 + ")";
+      nitroFill.parentElement.classList.toggle("empty", c.boostEmpty);
+      nitroFill.parentElement.classList.toggle("active", !!c.boosting);
+    }
+    if (gauges.rpm !== lastRpm) {
+      dial($("dial").getContext("2d"), gauges.rpm);
+      lastRpm = gauges.rpm;
+    }
+  }
+  return function update(gauges) {
     const c = w.car;
     $("instruments").hidden = s.hidden || s.paused || s.home;
     if (s.paused || s.home) return;
@@ -640,6 +689,7 @@ export function setup(w, s, input, getPlayer, audio) {
       show("result");
       return;
     }
+    if (!s.hidden) updateGauges(gauges, c);
     if (s.hidden || (prev === w.mode && s.t - lastTick < 1 / 35)) return;
     lastTick = s.t;
     if (prev !== w.mode) {
@@ -721,26 +771,6 @@ export function setup(w, s, input, getPlayer, audio) {
         " / " +
         w.nodes.length;
     } else $("guide").textContent = "";
-    const speed = Math.round(Math.hypot(c.v, c.lat) * 3.6).toString();
-    if (speed !== lastSpeed) {
-      $("speed").innerHTML =
-        "<span>" +
-        "0".repeat(Math.max(0, 3 - speed.length)) +
-        "</span>" +
-        speed;
-      lastSpeed = speed;
-    }
-    const reversing = c.gear < 0;
-    $("gear").classList.toggle("reverse", reversing);
-    label("gear", reversing ? "REVERSE" : c.gear);
-    const nitroFill = $("nitroFill");
-    if (nitroFill) {
-      const pct = Math.max(0, Math.min(100, c.boost ?? 100));
-      nitroFill.style.transform = "scaleX(" + pct / 100 + ")";
-      nitroFill.parentElement.classList.toggle("empty", c.boostEmpty);
-      nitroFill.parentElement.classList.toggle("active", !!c.boosting);
-    }
-    dial($("dial").getContext("2d"), c.rpm);
     if (s.t - lastMap >= (s.economical ? 1 / 15 : 1 / 30)) {
       map($("radar"), w, false);
       lastMap = s.t;

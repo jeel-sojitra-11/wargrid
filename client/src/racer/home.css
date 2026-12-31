@@ -46,8 +46,8 @@
 @media(max-height:760px){.home-brand{margin-bottom:12px}.custom h1{margin-bottom:6px}}
 #home .custom{width:min(375px,35vw)}
 #home .custom h1{font-size:clamp(31px,3.55vw,56px);line-height:1.04;margin:12px 0}
-#openGarage,#raceNow,.garageNav,.modRow{display:flex;align-items:center;justify-content:space-between;gap:6px}
-#openGarage,#raceNow,#carList,.modRow button{
+#openGarage,.garageNav,.modRow{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#openGarage,#carList,.modRow button{
   width:100%;background:#141e33ec;border:1px solid #ffffff38;border-radius:7px;
   color:white;font:inherit;padding:14px;margin:9px 0
 }
@@ -86,3 +86,44 @@
 
 
 
+.car-specs {
+  margin-top:clamp(18px,3.5vh,42px);
+  padding:clamp(13px,2vh,22px) 0;
+  border-block:1px solid #b6c9ef38;
+  color:#c6d2e6;
+}
+.spec-values {display:grid;grid-template-columns:1fr 1fr;margin-bottom:16px}
+.spec-values div+div {padding-left:20px;border-left:1px solid #b6c9ef38}
+.spec-values div>span,.creator-credit {font-size:11px;text-transform:uppercase;letter-spacing:.13em}
+.spec-values strong {display:block;margin-top:3px;color:white;font-size:24px;font-style:italic;font-weight:900;line-height:1.1}
+.spec-values .speed-unit {font-size:13px;color:var(--lime)}
+.setup-level {display:grid;grid-template-columns:60px 1fr 36px;align-items:center;gap:10px;font-size:13px}
+.setup-level+.setup-level {margin-top:9px}
+.setup-level b {color:white;text-align:right}
+.setup-bars {display:flex;gap:4px;transform:skewX(-22deg)}
+.setup-bars i {height:6px;flex:1;background:#a2b4d53d}
+.setup-bars .filled {background:var(--lime)}
+.creator-credit {display:flex;align-items:center;gap:8px;margin-top:clamp(15px,3vh,34px);color:#a7b5d0}
+.creator-credit strong {color:white;font-size:13px;letter-spacing:.07em}
+.creator-credit::before {
+  content:"";width:20px;height:14px;transform:skewX(-24deg);margin:0 4px 0 3px;
+  background:linear-gradient(90deg,#ddff4055 25%,transparent 25% 37%,#ddff40aa 37% 62%,transparent 62% 75%,var(--lime) 75%);
+}
+@media(max-height:720px), (max-width:759px) {
+  .car-specs {margin-top:15px;padding:12px 0}
+  .spec-values {margin-bottom:10px}
+  .spec-values strong {font-size:20px}
+  .setup-level+.setup-level {margin-top:5px}
+  .creator-credit {margin-top:12px;font-size:10px}
+  .creator-credit strong {font-size:12px}
+}
+@media(max-height:550px) and (orientation:landscape), (max-height:800px) and (orientation:portrait) {
+  .car-specs {padding:10px 0}
+  .spec-values {margin-bottom:0}
+  .setup-level {display:none}
+}
+@media(max-height:460px) and (orientation:landscape) {
+  .car-specs {display:none}
+  #home .custom:has(.creator-credit) h1 {margin:4px 0}
+  #home .custom:has(.creator-credit) button {padding:10px}
+}

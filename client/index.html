@@ -8,12 +8,12 @@
     />
     <meta name="theme-color" content="#0c101b" />
     <title>APEX DRIVE — Tokyo Street Racing</title>
+    <script type="module" src="/src/racer/device.js"></script>
     <script type="module" src="/src/racer/main.js"></script>
     <link rel="icon" href="/shift.svg" />
     <link rel="preload" as="fetch" href="/racer/city.pack" crossorigin />
     <link rel="preload" as="image" href="/racer/tarmac.webp" crossorigin />
     <link rel="preload" as="image" href="/racer/cloud.webp" crossorigin />
-    <link rel="preload" as="image" href="/racer/storefronts.webp" crossorigin />
     <link rel="preload" as="image" href="/racer/lawn.webp" crossorigin />
     <link rel="preload" as="image" href="/racer/paving.webp" crossorigin />
     <script>
@@ -22,6 +22,7 @@
         const files = ["singapore", "doha", "como"].includes(map)
           ? ["places/" + map, "places/atlas"]
           : ["lighting", "facades", "sunset", "signs"];
+        if (map !== "como") files.push("storefronts");
         for (const file of files) {
           const preload = document.createElement("link");
           preload.rel = "preload";
@@ -65,7 +66,7 @@
         <img
           class="splash-art"
           src="/racer/tokyo-wide.webp"
-          fetchpriority="high"
+          fetchpriority="low"
           alt=""
         />
       </picture>

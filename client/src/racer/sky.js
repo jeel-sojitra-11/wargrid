@@ -19,7 +19,7 @@ import {
 import { noise, paint } from "./art";
 import { region, away, panoramaPath } from "./locations";
 import { mesh, quad } from "./mesh";
-import { seed, block } from "./drive";
+import { seed, block, districtScale, roadScale } from "./drive";
 
 // One instanced draw for the whole flurry. Wrap world coordinates around
 // the camera so driving through the flakes produces depth and parallax.
@@ -113,6 +113,8 @@ export async function atmosphere(scene, renderer, camera) {
     away ? null : loader.loadAsync("/racer/lighting.webp"),
     loader.loadAsync("/racer/tarmac.webp"),
   ]);
+  for (const map of [clouds, panorama, env, tile])
+    map?.image.decode?.().catch(() => {});
   panorama.colorSpace = T.SRGBColorSpace;
   panorama.wrapS = T.RepeatWrapping;
   clouds.wrapS = T.RepeatWrapping;
@@ -200,13 +202,18 @@ export async function atmosphere(scene, renderer, camera) {
   const p = positionWorld.xz;
   const margin = mirrorUV.sub(0.5).abs();
   const coverage = smoothstep(0.465, 0.501, margin.x.max(margin.y)).oneMinus();
-  const albedo = texture(tile, vec2(p.x, p.y.negate()).div(block).add(0.5));
+  // Stretch the road markings around each junction without moving its centre.
+  const local = p.div(block).add(.5).fract().sub(.5).mul(block);
+  const roadUV = p.sub(local.mul(1 - 1 / roadScale).mul(
+    smoothstep(vec2(16),vec2(54),local.abs()).oneMinus()
+  ));
+  const albedo = texture(tile, vec2(roadUV.x, roadUV.y.negate()).div(block).add(.5));
   const edge = pow(
     normalize(cameraPosition.sub(positionWorld)).y.oneMinus().clamp(),
     3,
   );
   // Match the matte WebGPU road, including micro-grain and shaded gutters.
-  const lane = p.div(block).add(0.5).fract().sub(0.5).abs().mul(block);
+  const lane = local.abs().div(roadScale);
   const gutter = lane.x.min(lane.y);
   const detail = texture(dirt, p.mul(0.093)).rg.sub(0.5);
   const wear = texture(dirt,p.mul(0.0025)).b.sub(0.5);
@@ -246,7 +253,7 @@ export async function atmosphere(scene, renderer, camera) {
   for (let i = -4; i < 4; i++) {
     const segment = mesh(river, quad, waterMat, 168, 0.023, block * (i + 0.5));
     segment.rotation.x = -Math.PI / 2;
-    segment.scale.set(68, block - 21, 1);
+    segment.scale.set(68 * districtScale, (block - 21) * districtScale, 1);
   }
   const rng = seed(567);
   const rainGeom = new T.BufferGeometry(),
@@ -274,7 +281,7 @@ export async function atmosphere(scene, renderer, camera) {
   const look = new T.Vector3();
   const rainFog = new T.Color(0x8799ad);
   skyMat.userData = { surface: 5, texture: panorama };
-  roadMat.userData = { surface: 6, texture: tile };
+  roadMat.userData = { surface: 6, texture: tile, roadScale };
   waterMat.userData.surface = 7;
   return {
     panorama, clouds, dirt, probe: away ? scene.environment : null,

@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 const racerAssets = [
@@ -19,6 +19,11 @@ const racerAssets = [
   "facades.webp",
   "storefronts.webp",
 ];
+const offlineAssets = [
+  ...racerAssets.map(file => "racer/" + file),
+  ...readdirSync(new URL("./public/licenses/", import.meta.url))
+    .filter(name => name.endsWith(".txt")).map(name => "licenses/" + name),
+];
 const offline = {
   name: "wargrid-offline",
   apply: "build",
@@ -27,7 +32,7 @@ const offline = {
     const files = [
       "/",
       "/wargrid.html",
-      ...racerAssets.map((file) => "/racer/" + file),
+      ...offlineAssets.map((file) => "/" + file),
       "/shift.svg",
       "/mark.svg",
       ...Object.keys(bundle)
@@ -39,9 +44,9 @@ const offline = {
       "utf8",
     );
     const revision = createHash("sha256").update(files.join("|") + template);
-    for (const file of racerAssets)
+    for (const file of offlineAssets)
       revision.update(
-        readFileSync(new URL("./public/racer/" + file, import.meta.url)),
+        readFileSync(new URL("./public/" + file, import.meta.url)),
       );
     const version = revision.digest("hex").slice(0, 12);
     this.emitFile({

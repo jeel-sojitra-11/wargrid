@@ -292,7 +292,7 @@ export function streetRenderer(renderer, scene, sky) {
     drawData[offset + 25] = m.emissiveMap ? m.emissiveIntensity : 0;
     drawData[offset + 26] = m.vertexColors ? 1 : 0;
     drawData[offset + 27] = m.fog ? 1 : 0;
-    drawData[offset + 28] = tex?.offset.x ?? 0;
+    drawData[offset + 28] = m.userData.roadScale ?? tex?.offset.x ?? 0;
     drawData[offset + 29] = m.userData.baseHeight ?? tex?.offset.y ?? 0;
     drawData[offset + 30] = tex ? 1 : 0;
     drawData[offset + 31] = m.side === T.DoubleSide ? 1 : 0;
