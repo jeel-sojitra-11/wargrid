@@ -1,4 +1,5 @@
 import {
+  spawn,
   routes,
   block,
   distance,
@@ -9,14 +10,17 @@ import {
   blockSeed,
 } from "./drive";
 import "./hud.css";
+import "./home.css";
 import { region, away, destinations } from "./locations";
-import { fleet, paints, selectedColor } from "./fleet";
+import { garageCars as fleet, rimStyles, compounds, buildSpec, paints, selectedColor } from "./fleet";
 const lime = "#dbff39",
   paper = "#fcfdff";
 const icons = {
-  pin: '<path d="M19 10c0 5-7 11-7 11s-7-6-7-11a7 7 0 1 1 14 0"/><circle cx="12" cy="10" r="2.4"/>',
+  chevron: '<path d="m7 9 5 5 5-5"/>',
+  atlas: '<path d="m3 5 6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15m6-12v15"/>',
   sunset:
     '<path d="M2 17h20M5 21h14M6 14a6 6 0 1 1 12 0M2 8l2 1M20 9l2-1M12 2v2M4.8 3.9l1.6 1.6M19.2 3.9l-1.6 1.6"/>',
+  snow: '<path d="M12 2v20M3.34 7l17.32 10M3.34 17 20.66 7M9 4l3 3 3-3M9 20l3-3 3 3M4 10l4-1-1-4M20 14l-4 1 1 4M4 14l4 1-1 4M20 10l-4-1 1-4"/>',
   rain: '<path d="M6 15a5 5 0 1 1 1-10 6.8 6.8 0 0 1 12 4 3 3 0 1 1 0 6M10 14l-3 6M16 14l-3 6"/>',
   pause: '<path d="M8.5 6v12m7-12v12" stroke-width="4"/>',
   close: '<path d="M5 5l14 14M19 5L5 19"/>',
@@ -177,19 +181,19 @@ function map(canvas, w, full) {
 }
 const km = (route) => (courseLength(route) / 1000).toFixed(1) + " km";
 const models = fleet.map((v) => v.name);
-const skies = ["Dynamic", "Clear", "Rain"];
-export function setup(w, s, input, player, audio) {
+const skies = ["Dynamic", "Clear", "Rain", "Cloudy + Snow"];
+export function setup(w, s, input, getPlayer, audio) {
   $("hud").innerHTML = `<div id="instruments">
   <header>${title}
-  <button id="event"><em>${icon("flag")}</em><div><small id="type">STREET RACE</small><strong id="raceName"></strong><div id="start"><kbd>ENTER</kbd> Start race</div></div></button>
+  <div id="event"><em>${icon("flag")}</em><div><small id="type">STREET RACE</small><strong id="raceName"></strong><div id="start"><kbd>ENTER</kbd> Start race</div></div></div>
   </header>
-  <aside><button class="location" id="locations" aria-label="Choose location">${icon("pin")}<b id="place"></b><i></i><span id="weather"></span><b id="hour"></b><span class="chev">⌄</span></button>
+  <aside><div class="location"><button id="locations" aria-label="Change map" aria-haspopup="dialog">${icon("atlas")}<span><small>Change map</small><b id="place"></b></span><span class="chev" aria-hidden="true">${icon("chevron")}</span></button><i></i><span id="weather"></span><b id="hour"></b></div>
   <button id="pause" aria-label="Pause game">${icon("pause")}</button></aside>
   <div id="timing"></div>
   <button id="mini" aria-label="Open city map"><canvas id="radar" width="400" height="400"></canvas></button>
   <div id="speedo"><canvas width="500" height="500" id="dial"></canvas><div id="numbers"><div id="speed"></div><div class="units"><strong id="gear">1</strong> KM/H</div><div id="nitro"><div id="nitroFill"></div></div></div></div>
-  <div id="tips"><span><kbd>W A S D</kbd> Drive</span><span><kbd>SHIFT</kbd> Boost</span><span><kbd>SPACE</kbd> Drift</span><span><kbd>C</kbd> Camera</span><span><kbd>R</kbd> Reset</span><span id="inspectTip"><kbd>V</kbd> Inspect</span></div>
-  <div id="touch">${["left", "right", "boost", "drift", "back", "go"].map((k) => '<button data-key="' + k + '">' + (k === "drift" ? "DRIFT" : k === "boost" ? "BOOST" : icon(k)) + "</button>").join("")}</div>
+  <div id="tips"><span><kbd>W A S D</kbd> Drive</span><span><kbd>SHIFT</kbd> Boost</span><span><kbd>SPACE</kbd> Drift · Tap twice to jump</span><span><kbd>C</kbd> Camera</span><span><kbd>R</kbd> Reset</span><span id="inspectTip"><kbd>V</kbd> Inspect</span></div>
+  <button id="honk" aria-label="Horn">Horn · B</button><div id="touch">${["left", "right", "boost", "drift", "back", "go"].map((k) => '<button data-key="' + k + '">' + (k === "drift" ? "DRIFT" : k === "boost" ? "BOOST" : icon(k)) + "</button>").join("")}</div>
   <button id="inspect" hidden aria-label="Exit car inspection"></button>
   <div id="guide"></div><div id="flash"></div><div id="drift"></div>
  </div>
@@ -218,6 +222,20 @@ export function setup(w, s, input, player, audio) {
     if (element.textContent !== String(value)) element.textContent = value;
   }
   const held = new Map();
+  let lastTap = -Infinity, tappedCar;
+  function tapJump() {
+    const car = w.car;
+    if (s.paused || car.height || car.verticalSpeed || !["roam","race"].includes(w.mode)) return;
+    const now = performance.now();
+    if (car === tappedCar && now - lastTap <= 320) {
+      car.verticalSpeed = 10;
+      s.inspect = false;
+      lastTap = -Infinity;
+    } else {
+      lastTap = now;
+      tappedCar = car;
+    }
+  }
   function setControl(source, key) {
     const old = held.get(source);
     if (key) held.set(source, key);
@@ -226,11 +244,182 @@ export function setup(w, s, input, player, audio) {
     if (key) input[key] = true;
   }
   function release() {
+    lastTap = -Infinity;
     held.clear();
     for (const key in input) input[key] = false;
   }
+  const home=document.createElement("section");
+  home.id="home";
+  let rotationDrag;
+  home.addEventListener("pointerdown",e=>{
+    if(!e.isPrimary || e.button!==0 || e.target.closest(".custom"))return;
+    home.setPointerCapture(e.pointerId);
+    rotationDrag={id:e.pointerId,x:e.clientX,angle:s.previewAngle};
+    home.classList.add("rotating");
+  });
+  home.addEventListener("pointermove",e=>{
+    if(rotationDrag?.id!==e.pointerId || !home.hasPointerCapture(e.pointerId))return;
+    const turnWidth=Math.max(360,home.clientWidth*.75);
+    s.previewAngle=rotationDrag.angle+(e.clientX-rotationDrag.x)*2*Math.PI/turnWidth;
+  });
+  home.addEventListener("lostpointercapture",e=>{
+    if(rotationDrag?.id!==e.pointerId)return;
+    rotationDrag=null;
+    home.classList.remove("rotating");
+  });
+  home.hidden=true;
+  $("hud").prepend(home);
+  s.roofOpen = localStorage.getItem("apex-roof") === "open";
+  const rimColors = [["Gold", 0xffb53d], ...paints.filter(([name]) => name !== "Sunburst")];
+  let page="main",tab="Paint";
+  const current=()=>fleet[s.model];
+  const cameraCount=()=>current().id==="aurora"?4:3;
+  const setupKey=()=>"apex-build-"+current().id;
+  function loadCar(){
+    const v=current();
+    s.carId=v.id;
+    s.revUntil=0;
+    let saved;
+    try{saved=JSON.parse(localStorage.getItem(setupKey()));}catch{}
+    const pick=(key,min,max,fallback)=>Number.isInteger(saved?.[key])&&saved[key]>=min&&saved[key]<=max?saved[key]:fallback;
+    s.setup={rim:pick("rim",0,3,v.formula?1:0),
+      tire:pick("tire",0,2,v.formula?2:0),engine:pick("engine",1,5,1),brakes:pick("brakes",1,5,1)};
+    const legacy=v.id==="aurora"?Number(localStorage.getItem("apex-rim-color")):0;
+    s.rimColor=rimColors.find(([,c])=>c===(saved?.color??legacy))?.[1]??0x1d222e;
+    if(s.driveView>=cameraCount())s.driveView=0;
+    s.applySetup?.();
+  }
+  function saveBuild(){
+    localStorage.setItem(setupKey(),JSON.stringify({...s.setup,color:s.rimColor}));
+    s.applySetup?.();
+  }
+  loadCar();
+  s.weather=skies.map((_,i)=>i)[localStorage.getItem("apex-weather")] ?? 0;
+  s.sound=localStorage.getItem("apex-sound")!=="false";
+  function garage(next="garage"){
+    page=next;
+    const v=current(),main=page==="main",build=s.setup;
+    const tuned=buildSpec(v,build,0);
+    const choices=(key,labels,min=0)=>labels.map((name,i)=>
+      `<button data-mod="${key}" data-value="${i+min}" aria-pressed="${build[key]===i+min}" aria-label="${key} ${name}">${name}</button>`).join("");
+    release();
+    if(!s.home)s.driveView=s.view;
+    if(!s.home && w.mode==="roam"){
+      const {x,z,yaw}=w.car;
+      Object.assign(w.car,spawn(x,z),{yaw});
+    }
+    s.home=true;
+    if(s.previewAngle==null)s.previewAngle=-2.21;
+    s.view=0;
+    s.inspect=false;
+    home.hidden=false;
+    home.innerHTML=`<div class="home-brand">${title}</div>
+    <div class="custom">
+    ${main?`<small>MAIN MENU &nbsp; / &nbsp; ${region.name}</small>
+    <h1>${v.name}</h1><p class="engineInfo">${v.make} · ${v.engine} · ${v.layout}</p>
+    <button id="free">Drive Now <span>→</span></button>
+    <button id="openGarage">Garage <span>${fleet.length} cars · Customize ›</span></button>
+    <button id="raceNow">Start race <span>⚑</span></button>
+    <button id="options">Settings <span>Graphics · Audio ›</span></button>`:`
+    <div class="garageNav"><button id="toMenu">‹ Main menu</button><small>GARAGE &nbsp; 0${s.model+1} / 0${fleet.length}</small></div>
+    <select id="carList" aria-label="Choose car">${fleet.map((car,i)=>`<option value="${i}" ${s.model===i?"selected":""}>${car.make} ${car.name}</option>`).join("")}</select>
+    <p class="engineInfo">${v.engine} · ${v.layout} · ${Math.round(tuned.limit*3.6)} km/h</p>
+    <div class="modRow tabs">${["Paint","Wheels","Tuning"].map(t=>`<button data-tab="${t}" aria-pressed="${tab===t}">${t}</button>`).join("")}</div>
+    <div ${tab==="Paint"?"":"hidden"}>
+    <div class="paint-label">Body paint <strong id="finish"></strong></div>
+    <div class="paint">${paints.map(([name,color],i)=>`<button title="${name}" aria-label="${name}" data-tone="${i}" style="background:#${color.toString(16).padStart(6,"0")}"></button>`).join("")}</div>
+    <button id="roofToggle" ${v.id==="aurora"?"":"hidden"} aria-label="Open roof">Panoramic roof <span></span></button></div>
+    <div ${tab==="Wheels"?"":"hidden"}>
+    <div class="paint-label">Rim design</div><div class="modRow">${choices("rim",rimStyles)}</div>
+    <div class="paint-label">Rim color <strong id="rimFinish"></strong></div>
+    <div class="paint rims">${rimColors.map(([name,hex],i)=>`<button data-rim="${i}" aria-label="Rim color ${name}" title="${name}" style="background:#${hex.toString(16).padStart(6,"0")}"></button>`).join("")}</div>
+    <div class="paint-label">Tires</div><div class="modRow">${choices("tire",compounds)}</div>
+    <p class="engineInfo">${["All-weather grip","More dry grip","Best dry grip · Less grip in rain"][build.tire]}</p></div>
+    <div ${tab==="Tuning"?"":"hidden"}>
+    <div class="paint-label">Engine <strong>Lv ${build.engine} · +${(build.engine-1)*6.5}% acceleration</strong></div>
+    <div class="modRow">${choices("engine",[1,2,3,4,5],1)}</div>
+    <div class="paint-label">Brakes <strong>Lv ${build.brakes} · +${(build.brakes-1)*8.5}% force</strong></div>
+    <div class="modRow">${choices("brakes",[1,2,3,4,5],1)}</div>
+    <div class="modRow sounds"><button id="rev">${s.sound?"Preview exhaust":"Enable & preview"}</button><button id="hornTest">Test horn</button></div></div>
+    <button id="free">Drive Now <span>→</span></button>`}
+    </div><span class="dragHint">↔ &nbsp; Drag to rotate</span>`;
+    $("free").onclick=leaveHome;
+    if(main){
+      $("openGarage").onclick=()=>garage();
+      $("options").onclick=()=>show("settings");
+      $("raceNow").onclick=()=>{leaveHome();start();};
+      return;
+    }
+    $("toMenu").onclick=()=>garage("main");
+    $("carList").onchange=e=>{
+      s.model=Number(e.target.value);
+      localStorage.setItem("apexdrive-car",current().id);
+      loadCar();garage();
+    };
+    for(const el of home.querySelectorAll("[data-tab]"))el.onclick=()=>{tab=el.dataset.tab;garage();};
+    for(const el of home.querySelectorAll("[data-mod]"))el.onclick=()=>{
+      build[el.dataset.mod]=Number(el.dataset.value);
+      saveBuild();
+      garage();
+    };
+    $("hornTest").onclick=honk;
+    $("rev").onclick=()=>{
+      if(!s.sound){
+        s.sound=true;
+        localStorage.setItem("apex-sound","true");
+        $("rev").textContent="Preview exhaust";
+      }
+      audio.start();
+      s.revUntil=performance.now()+1500;
+    };
+    function refresh(){
+      const color=selectedColor(localStorage,fleet[s.model]);
+      $("finish").textContent=paints.find(([,v])=>v===color)?.[0];
+      for(const btn of home.querySelectorAll("[data-tone]"))btn.setAttribute("aria-pressed",paints[btn.dataset.tone][1]===color);
+      $("roofToggle").setAttribute("aria-pressed",s.roofOpen);
+      $("roofToggle").querySelector("span").textContent=s.roofOpen?"Open":"Closed";
+      $("rimFinish").textContent = rimColors.find(([,hex])=>hex===s.rimColor)[0];
+      for(const btn of home.querySelectorAll("[data-rim]"))btn.setAttribute("aria-pressed",rimColors[btn.dataset.rim][1]===s.rimColor);
+    }
+    for(const btn of home.querySelectorAll("[data-tone]"))btn.onclick=()=>{
+      const color=paints[btn.dataset.tone][1];
+      getPlayer()?.paintMat.color.setHex(color);
+      localStorage.setItem("apexdrive-paint-"+fleet[s.model].id,color);
+      refresh();
+    };
+    for(const btn of home.querySelectorAll("[data-rim]"))btn.onclick=()=>{
+      s.rimColor = rimColors[btn.dataset.rim][1];
+      saveBuild();
+      refresh();
+    };
+    refresh();
+    $("roofToggle").onclick=()=>{
+      s.roofOpen=!s.roofOpen;
+      getPlayer()?.setRoofOpen(s.roofOpen);
+      localStorage.setItem("apex-roof",s.roofOpen?"open":"closed");
+      refresh();
+    };
+  }
+  function leaveHome(){
+    s.revUntil=0;
+    s.home=false;
+    s.view=s.driveView??0;
+    home.hidden=true;
+    home.replaceChildren();
+    $("instruments").hidden=s.hidden;
+    audio.start();
+    s.snap=true;
+    release();
+  }
   function close() {
     $("overlay").hidden = true;
+    home.hidden=!s.home;
+    if(s.home)garage(page);
+    $("panel").replaceChildren();
+    if (menu === "locations") {
+      $("instruments").inert = false;
+      $("panel").replaceChildren();
+    }
     s.paused = false;
     menu = "";
     release();
@@ -250,10 +439,17 @@ export function setup(w, s, input, player, audio) {
   function show(kind) {
     release();
     s.paused = true;
+    home.hidden=true;
     menu = kind;
     $("overlay").hidden = false;
+    $("overlay").scrollTop = 0;
     if (kind === "locations") {
-      destinations($("panel"), `<div class="top">${title}<button id="close" aria-label="Close">${icon("close")}</button></div>`, close);
+      $("instruments").inert = true;
+      destinations(
+        $("panel"),
+        `<div class="top">${title}<button id="close" aria-label="Close">${icon("close")}</button></div>`,
+        close,
+      );
       return;
     }
     const result = kind === "result",
@@ -266,43 +462,47 @@ export function setup(w, s, input, player, audio) {
       `<div class="top">${title}<button id="close" aria-label="Close">${icon("close")}</button></div>
   <h1>${result ? (w.rank === 1 ? "Victory" : "Race complete") : mapMode ? (away ? region.name : "Bayside map") : "Paused"}</h1>
   ${result ? `<div class="record">${w.rank} / 4 &nbsp; · &nbsp; ${clock(w.elapsed)}</div>` : ""}
-  ${mapMode ? '<canvas id="fullMap" width="720" height="720"></canvas>' : ""}
-  <div class="row"><small>${km(w.route)}</small><button id="route" ${active ? "disabled" : ""}>${routes[w.route].name} ${active ? "" : "›"}</button></div>
+  ${mapMode ? `<div class="course-map"><canvas id="fullMap" width="720" height="720" aria-label="${routes[w.route].name}"></canvas>${active ? "" : '<button id="route">Next course ↻</button>'}</div>` : ""}
   ${best ? '<div class="row"><small>PERSONAL BEST</small>' + clock(+best) + "</div>" : ""}
   ${
     !mapMode && !result
       ? `
-  ${active ? "" : '<button class="preview-car" id="previewCar">Inspect car <kbd>V</kbd></button>'}
-  <div class="paint">${paints.map(([, p], i) => '<button aria-label="Paint ' + (i + 1) + '" class="' + (p === selectedColor(localStorage, fleet[s.model]) ? "chosen" : "") + '" style="background:#' + p.toString(16).padStart(6, "0") + '" data-paint="' + i + '"></button>').join("")}</div>
+  ${active || s.home ? "" : '<button class="preview-car" id="previewCar">Inspect car <kbd>V</kbd></button>'}
+  <div class="paint-label">Car color <strong>${paints.find(([,hex]) => hex === selectedColor(localStorage, fleet[s.model]))?.[0]}</strong></div>
+  <div class="paint">${paints.map(([name, hex], i) => `<button aria-label="Paint ${name}" title="${name}" aria-pressed="${hex === selectedColor(localStorage, fleet[s.model])}" style="background:#${hex.toString(16).padStart(6,"0")}" data-paint="${i}"></button>`).join("")}</div>
   <div class="row"><small>WEATHER</small><button id="sky">${skies[s.weather]} ›</button></div>
-  <div class="row"><small>GRAPHICS</small><button id="graphics">${["Adaptive", "Detail", "High Perf"][s.graphics]} ›</button></div>
+  <div class="row"><small>GRAPHICS</small><button id="graphics">${["Balanced", "High detail", "Performance"][s.graphics]} ›</button></div>
   <div class="row"><small>AUDIO</small><button id="audio">${icon(s.sound ? "sound" : "mute")} ${s.sound ? "On" : "Off"}</button></div>
-  <div class="row"><small>CAMERA</small><button id="camera">${["Chase", "Far", "Hood", "Cockpit"][s.view]} ›</button></div>
-  <p>WASD / Arrows &nbsp; Drive &nbsp; · &nbsp; Shift &nbsp; Nitro Boost &nbsp; · &nbsp; Space &nbsp; Drift<br>M &nbsp; Map &nbsp; · &nbsp; C &nbsp; Camera &nbsp; · &nbsp; R &nbsp; Reset &nbsp; · &nbsp; H &nbsp; Hide HUD</p>`
+  <div class="row"><small>CAMERA</small><button id="camera">${["Follow car", "Wide view", "Hood", "Cockpit"][s.home?s.driveView:s.view]} ›</button></div>
+  <details><summary>Driving controls</summary><p>WASD / Arrows &nbsp; Drive &nbsp; · &nbsp; Shift &nbsp; Nitro Boost &nbsp; · &nbsp; Space &nbsp; Drift<br>Double-tap Space or Drift to jump<br>M &nbsp; Map &nbsp; · &nbsp; C &nbsp; Camera &nbsp; · &nbsp; R &nbsp; Reset &nbsp; · &nbsp; B &nbsp; Horn · H &nbsp; Hide HUD</p></details>`
       : ""
   }
-  <footer><button id="resume">${result ? "Free roam" : "Resume"}</button><button id="begin">${active || result ? "Restart race" : "Start race"}</button></footer>
+  ${!active && !result && !mapMode && !s.home ? '<button id="garageHome">Garage · Select & tune</button>' : ""}
+  <footer><button id="resume">${s.home ? "Back to menu" : result ? "Drive Now" : "Resume"}</button><button id="begin">${active || result ? "Restart race" : "Start race"}</button></footer>
   ${active ? '<button id="quit">Leave race</button>' : ""}`;
     $("close").onclick = $("resume").onclick = close;
-    $("begin").onclick = start;
+    if($("garageHome"))$("garageHome").onclick=()=>{close();garage();};
+    $("begin").onclick = ()=>{if(s.home)leaveHome();start();};
     if ($("quit"))
       $("quit").onclick = () => {
         w.reset(false);
         s.snap = true;
         close();
       };
-    $("route").onclick = () => {
-      w.route = (w.route + 1) % routes.length;
-      const c = w.car;
-      w.reset(false);
-      w.car = c;
-      show(kind);
-    };
+    if ($("route"))
+      $("route").onclick = () => {
+        w.route = (w.route + 1) % routes.length;
+        const c = w.car;
+        w.reset(false);
+        w.car = c;
+        show(kind);
+      };
     if (mapMode) map($("fullMap"), w, true);
     if ($("previewCar")) $("previewCar").onclick = inspect;
     if ($("sky")) {
       $("sky").onclick = () => {
-        s.weather = (s.weather + 1) % 3;
+        s.weather = (s.weather + 1) % skies.length;
+        localStorage.setItem("apex-weather",s.weather);
         show(kind);
       };
       $("graphics").onclick = () => {
@@ -311,11 +511,13 @@ export function setup(w, s, input, player, audio) {
         show(kind);
       };
       $("camera").onclick = () => {
-        s.view = (s.view + 1) % 4;
+        if(s.home)s.driveView=(s.driveView+1)%cameraCount();
+        else s.view = (s.view + 1) % cameraCount();
         show(kind);
       };
       $("audio").onclick = () => {
         s.sound = !s.sound;
+        localStorage.setItem("apex-sound",s.sound);
         if (s.sound) audio.start();
         show(kind);
       };
@@ -323,9 +525,10 @@ export function setup(w, s, input, player, audio) {
         (btn) =>
           (btn.onclick = () => {
             const color = paints[+btn.dataset.paint][1];
-            player.paintMat.color.setHex(color);
+            getPlayer()?.paintMat.color.setHex(color);
             localStorage.setItem("apexdrive-paint-" + fleet[s.model].id, color);
-            show(kind);
+            $("panel").querySelector(".paint-label strong").textContent = paints[+btn.dataset.paint][0];
+            for (const option of document.querySelectorAll("[data-paint]")) option.setAttribute("aria-pressed", String(option === btn));
           }),
       );
     }
@@ -339,13 +542,17 @@ export function setup(w, s, input, player, audio) {
       w.car.v = w.car.lat = w.car.spin = 0;
     }
   }
+  function honk(){if(s.sound)audio.horn(current().id);}
+  $("honk").onclick=honk;
   $("inspect").onclick = inspect;
   $("pause").onclick = () => show("settings");
-  $("locations").onclick = () => { if(w.mode==="roam")show("locations"); };
+  $("locations").onclick = () => {
+    if (w.mode === "roam") show("locations");
+  };
   $("mini").onclick = () => show("map");
-  $("event").onclick = () => (w.mode === "roam" ? start() : show("map"));
   document.querySelectorAll("[data-key]").forEach((btn) => {
     btn.onpointerdown = (e) => {
+      if (btn.dataset.key === "drift" && !input.drift) tapJump();
       btn.setPointerCapture(e.pointerId);
       setControl(e.pointerId, btn.dataset.key);
       audio.start();
@@ -359,16 +566,28 @@ export function setup(w, s, input, player, audio) {
     };
     btn.onlostpointercapture = (e) => setControl(e.pointerId, null);
   });
-  window.addEventListener("pointerdown", () => audio.start(), { once: true });
+  window.addEventListener("pointerdown", () => audio.unlock(), { once: true });
   window.addEventListener("keydown", (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.repeat || e.code === "Tab")
       return;
     if (
       e.target instanceof HTMLButtonElement &&
       (e.code === "Enter" || e.code === "Space") &&
-      s.paused
+      (s.paused || e.target === $("locations"))
     )
       return;
+    if(s.home && !s.paused){
+      if(e.target instanceof HTMLSelectElement)return;
+      if(e.code==="ArrowLeft" || e.code==="ArrowRight"){
+        e.preventDefault();
+        s.previewAngle+=(e.code==="ArrowRight"?1:-1)*Math.PI/12;
+        return;
+      }
+      if(e.target instanceof HTMLButtonElement)return;
+      if(e.code==="Enter" && e.target===document.body)leaveHome();
+      if(e.code==="Escape")page==="garage"?garage("main"):show("settings");
+      return;
+    }
     e.preventDefault();
     audio.start();
     if (e.code === "Escape" || e.code === "KeyP") {
@@ -376,6 +595,7 @@ export function setup(w, s, input, player, audio) {
       else show("settings");
       return;
     }
+    if(s.home)return;
     if (e.code === "KeyV") {
       inspect();
       return;
@@ -389,10 +609,12 @@ export function setup(w, s, input, player, audio) {
       if (e.code === "Enter" && menu === "result") start();
       return;
     }
+    if (e.code === "Space") tapJump();
     if (keymap[e.code]) setControl(e.code, keymap[e.code]);
-    if (e.code === "KeyC") s.view = (s.view + 1) % 4;
+    if (e.code === "KeyC") s.view = (s.view + 1) % cameraCount();
     if (e.code === "Enter" && w.mode === "roam") start();
     if (e.code === "KeyR") reset();
+    if (e.code === "KeyB") honk();
     if (e.code === "KeyH") s.hidden = !s.hidden;
   });
   window.addEventListener("keyup", (e) => {
@@ -402,10 +624,11 @@ export function setup(w, s, input, player, audio) {
     release();
     if (w.mode === "race" || w.mode === "grid") show("settings");
   });
+  garage("main");
   return function update() {
     const c = w.car;
-    $("instruments").hidden = s.hidden || s.paused;
-    if (s.paused) return;
+    $("instruments").hidden = s.hidden || s.paused || s.home;
+    if (s.paused || s.home) return;
     const racing = w.mode !== "roam";
     if (w.mode === "result") {
       const key = "apexdrive-" + w.route;
@@ -422,6 +645,7 @@ export function setup(w, s, input, player, audio) {
     if (prev !== w.mode) {
       prev = w.mode;
       timer = w.mode === "race" ? s.t + 1.1 : 0;
+      $("locations").disabled = w.mode !== "roam";
       $("start").hidden = racing;
       $("timing").hidden = !racing;
     }
@@ -438,20 +662,20 @@ export function setup(w, s, input, player, audio) {
     if (s.inspect)
       $("inspect").textContent = models[s.model] + "  ·  Exit view  ×";
     label("raceName", routes[w.route].name);
-    $("locations").disabled = w.mode !== "roam";
     label(
       "place",
-      away ? region.name :
-      Math.abs(c.x - nearestCanal(c.x)) < 80
-        ? "Mirai Bay"
-        : ["Shinjuku", "Harajuku", "Ueno", "Shibuya", "Ginza", "Akiba"][
-            blockSeed(
-              Math.floor(c.x / (4 * block)),
-              Math.floor(c.z / (4 * block)),
-            ) % 6
-          ],
+      away
+        ? region.name
+        : Math.abs(c.x - nearestCanal(c.x)) < 80
+          ? "Mirai Bay"
+          : ["Shinjuku", "Harajuku", "Ueno", "Shibuya", "Ginza", "Akiba"][
+              blockSeed(
+                Math.floor(c.x / (4 * block)),
+                Math.floor(c.z / (4 * block)),
+              ) % 6
+            ],
     );
-    const sky = s.rain > 0.42 ? "rain" : "sunset";
+    const sky = s.weather===3 ? "snow" : s.rain > 0.42 ? "rain" : "sunset";
     if ($("weather").dataset.sky !== sky) {
       $("weather").dataset.sky = sky;
       $("weather").innerHTML = icon(sky);
@@ -467,7 +691,7 @@ export function setup(w, s, input, player, audio) {
       "flash",
       w.mode === "grid" ? Math.ceil(w.timer) : s.t < timer ? "GO" : "",
     );
-    label("drift", c.drift > 12 ? "DRIFT  +" + Math.floor(c.drift) : "");
+    label("drift", c.height > 0 ? "AIRBORNE" : c.drift > 12 ? "DRIFT  +" + Math.floor(c.drift) : "");
     if (racing) {
       $("timing").textContent = clock(w.elapsed);
       const node = w.nodes[w.cp],
@@ -506,7 +730,9 @@ export function setup(w, s, input, player, audio) {
         speed;
       lastSpeed = speed;
     }
-    label("gear", c.gear < 0 ? "R" : c.gear);
+    const reversing = c.gear < 0;
+    $("gear").classList.toggle("reverse", reversing);
+    label("gear", reversing ? "REVERSE" : c.gear);
     const nitroFill = $("nitroFill");
     if (nitroFill) {
       const pct = Math.max(0, Math.min(100, c.boost ?? 100));

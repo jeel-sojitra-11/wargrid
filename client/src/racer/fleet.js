@@ -146,7 +146,7 @@ export const fleet = [
     "WRX STI",
     "Turbo flat-four",
     "AWD",
-    0x193bb0,
+    0x2065ed,
     [
       4.55, 1.84, 1.444, 2.64, 0.347, 0.975, -1.18, -0.44, 0.795, 1.46, 0.791,
       0.99,
@@ -166,7 +166,7 @@ export const fleet = [
     "Civic Type R EK9",
     "I4",
     "FWD",
-    0xf5efd9,
+    0xfaf7f0,
     [
       4.13, 1.72, 1.367, 2.62, 0.305, 0.866, -1.12, -0.38, 1.32, 1.938, 0.666,
       0.883,
@@ -214,7 +214,7 @@ export const fleet = [
     "Mustang GT",
     "V8",
     "RWD",
-    0x32816c,
+    0x12836a,
     [
       4.79, 1.97, 1.368, 2.72, 0.354, 0.977, -0.899, -0.147, 0.52, 1.54, 0.827,
       0.963,
@@ -247,12 +247,30 @@ export const fleet = [
     "Aurora V12",
     "V12",
     "RWD",
-    0xfaf7f0,
+    0x2065ed,
     [4.98, 2.19, 1.16, 2.84, 0.381, 0.84, -1.32, -0.44, 0.32, 1.51, 0.61, 0.89],
     [15.7, 94, 1.08, 6],
     { pipe: [-0.778, 0.778] },
   ),
+  model("formula","Apex","Formula 01","Hybrid V6","RWD",0xf02032,
+    [5.54,2,1,3.56,.362,.56,-.91,-.55,.31,1.32,.36,.59],
+    [19,101,1.32,3],{formula:true,track:.828,pipe:[0]}),
 ];
+
+// Keep traffic indices independent of the garage order.
+export const garageCars = ["aurora","formula"]
+  .map(id=>fleet.find(v=>v.id===id));
+export const rimStyles=["Turbine","Five spoke","Split Y","Classic"];
+export const compounds=["Street","Sport","Slick"];
+export function tireGrip(base,setup,wet){
+  const tire=setup.tire===2?1.095-.24*wet:setup.tire===1?1.045-.058*wet:1;
+  return base.grip*tire;
+}
+export function buildSpec(base,setup,wet){
+  return {...base,accel:base.accel*(1+.065*(setup.engine-1)),
+    limit:base.limit*(1+.022*(setup.engine-1)),grip:tireGrip(base,setup,wet),
+    braking:1+.085*(setup.brakes-1)};
+}
 
 export const commuter = model(
   "sedan",

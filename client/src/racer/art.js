@@ -44,102 +44,185 @@ export function noise() {
     true,
   );
 }
+// One junction and four half-blocks. Distances match the driving grid in metres.
 export function asphalt() {
-  const r = seed(23);
-  return paint(2048, 2048, (p, w) => {
-    const k = w / 112;
+  const random = seed(1231),
+    wear = seed(714);
+  return paint(3072, 3072, (p, w) => {
+    const white = "#eeeae0",
+      amber = "#f3ae36";
     p.translate(w / 2, w / 2);
-    p.scale(k, k);
-    p.fillStyle = "#414348";
-    p.fillRect(-56, -56, 112, 112);
+    p.scale(w / 112, w / 112);
+    function rect(color, x, y, width, height) {
+      p.fillStyle = color;
+      p.fillRect(x, y, width, height);
+    }
+    function line(color, width, points) {
+      p.beginPath();
+      for (const [x, y] of points) p.lineTo(x, y);
+      p.strokeStyle = color;
+      p.lineWidth = width;
+      p.stroke();
+    }
+    rect("#4a4b50", -56, -56, 112, 112);
     for (let a = 0; a < 4; a++) {
-      for (let x = -10; x <= 10; x += 5) {
-        p.fillStyle = "#201f3080";
-        p.fillRect(x - 0.044, -56, 0.088, 45);
-        for (let j = 0; j < 47; j++) {
-          p.fillStyle = "#15162210";
-          p.fillRect(
-            x + 1.12 + (r() > 0.5 ? 2.24 : 0) + r() * 0.8,
-            -56,
-            r() * 0.23,
-            45,
+      // Slightly different paving passes with a smooth, worn tyre path.
+      for (const x of [-7.55, -2.6, 2.6, 7.55]) {
+        const pass = p.createLinearGradient(x - 2.5, 0, x + 2.5, 0);
+        for (const [t, tone] of [
+          [0, "#383940"],
+          [0.05, "#48494e"],
+          [0.19, "#4b4d52"],
+          [0.34, "#404146"],
+          [0.5, "#4e5055"],
+          [0.66, "#404146"],
+          [0.84, "#4b4d52"],
+          [1, "#424348"],
+        ])
+          pass.addColorStop(t, tone);
+        rect(pass, x - 2.5, -56, 5, 45.5);
+        for (let j = 0; j < 185; j++) {
+          const y = -55 + random() * 39;
+          rect(
+            random() < 0.5 ? "#cecab10a" : "#1318210e",
+            x - 2.35 + random() * 4.7,
+            y,
+            0.018 + random() * 0.073,
+            random() * 5,
           );
         }
       }
-      // Accumulated tyre wear along the four lane centres.
-      for (const lane of [-7.6, -2.6, 2.6, 7.6])
-        for (const offset of [-0.81, 0.81]) {
-          const x = lane + offset;
-          const wear = p.createLinearGradient(x - 0.6, 0, x + 0.6, 0);
-          wear.addColorStop(0, "#13171c00");
-          wear.addColorStop(0.5, "#1519245c");
-          wear.addColorStop(1, "#13171c00");
-          p.fillStyle = wear;
-          p.fillRect(x - 0.6, -56, 1.2, 45);
-        }
-      p.fillStyle = "#dfa54b";
-      p.fillRect(-0.21, -56, 0.131, 44);
-      p.fillRect(0.079, -56, 0.132, 44);
-      p.fillStyle = "#f0e7dc";
-      for (const x of [-9.78, -5.21, 5.21, 9.78]) {
-        if (Math.abs(x) > 7) p.fillRect(x - 0.083, -56, 0.166, 45);
-        else
-          for (let i = -56; i < -15; i += 7)
-            p.fillRect(x - 0.084, i, 0.168, 3.34);
+      // Cold joints between passes of the paver. Slight meander keeps them
+      // independent of the precisely surveyed road paint.
+      for (const seam of [-4.81, 0.41, 4.87]) {
+        const points = [];
+        for (let i = 0; i < 90; i++)
+          points.push([
+            seam + 0.05 * Math.sin(i * 0.13 + a) + wear() * 0.028,
+            -56 + i * 0.5,
+          ]);
+        line("#1719218a", 0.044, points);
+        line(
+          "#ddd5bc25",
+          0.021,
+          points.map(([x, y]) => [x + 0.035, y]),
+        );
       }
-      for (let x = -9.67; x < 9.8; x += 0.958)
-        p.fillRect(x, -10.64, 0.484, 3.426);
-      p.fillRect(0.111, -12.39, 9.73, 0.32);
-      for (const x of [2.61, 7.61]) {
-        p.fillRect(x - 0.129, -23, 0.258, 5);
-        p.beginPath();
-        p.moveTo(x - 0.74, -19);
-        p.lineTo(x, -16.6);
-        p.lineTo(x + 0.74, -19);
-        p.lineTo(x, -18.43);
-        p.fill();
-      }
-      p.fillStyle = "#171825";
-      p.fillRect(10, -56, 0.5, 46);
-      for (let j = -55; j < -11; j += 2.27) {
-        p.fillStyle = "#696779";
-        p.fillRect(10.03, j, 0.39, 2.204);
-        if (j % 4 < -2)
-          for (let i = 0; i < 9; i++) {
-            p.fillStyle = "#101221";
-            p.fillRect(10.078, j + i * 0.093, 0.282, 0.046);
-          }
-      }
-      for (let i = 0; i < 4; i++) {
-        const x = r() * 16 - 8,
-          y = -14 - r() * 40;
-        for (let j = 0; j < 6; j++) {
+      // Flush cast-iron covers with concentric rims and a ribbed centre.
+      for (const [x, y] of [
+        [-6.17, -39 + a * 2],
+        [3.92, -28 - a * 5],
+      ]) {
+        p.save();
+        p.translate(x, y);
+        for (const [r, col] of [
+          [0.45, "#37383b"],
+          [0.39, "#1c1e22"],
+          [0.36, "#777674"],
+          [0.33, "#303236"],
+          [0.3, "#54565a"],
+        ]) {
           p.beginPath();
-          p.arc(x, y, 0.45 - j * 0.072, 0, Math.PI * 2);
-          p.strokeStyle = j % 2 ? "#666471" : "#161729";
-          p.lineWidth = 0.06;
-          p.stroke();
+          p.arc(0, 0, r, 0, Math.PI * 2);
+          p.fillStyle = col;
+          p.fill();
         }
+        p.rotate(0.6);
+        for (let k = -4; k <= 4; k++) {
+          const len = Math.sqrt(0.078 - (k * 0.061) ** 2);
+          rect("#2e3036", k * 0.061 - 0.014, -len, 0.028, 2 * len);
+        }
+        p.restore();
+      }
+      // Double amber centre, inset markers, full white edge lines.
+      for (const side of [-1, 1]) {
+        rect(amber, side * 0.16 - 0.073, -56, 0.146, 44.2);
+        for (let i = 0; i < 6; i++) {
+          const y = -55 + i * 7.4;
+          rect(white, side * 5.12 - 0.087, y, 0.174, 3.46);
+          rect("#16191e", side * 5.12 - 0.09, y + 3.62, 0.18, 0.135);
+          rect("#fbf5dd", side * 5.12 - 0.053, y + 3.63, 0.106, 0.055);
+        }
+        rect("#242731", side * 9.82 - 0.68, -56, 1.36, 45.5);
+        rect(white, side * 9.18 - 0.085, -56, 0.17, 45.5);
+        rect("#568689", side * 9.48 - 0.142, -56, 0.284, 45.5);
+        // Angled rumble strips sit flush with the outside drainage channel.
+        for (let n = 0; n < 30; n++) {
+          const y = -56 + n * 1.515;
+          p.beginPath();
+          p.moveTo(side * 9.68, y);
+          p.lineTo(side * 10.28, y + 0.3);
+          p.lineTo(side * 10.28, y + 1.815);
+          p.lineTo(side * 9.68, y + 1.515);
+          p.closePath();
+          p.fillStyle = n % 2 ? "#e6e3dc" : "#d74a3b";
+          p.fill();
+        }
+        for (let n = 0; n < 3; n++) {
+          const y = -22 - 14 * n;
+          rect("#272932", side * 9.84 - 0.285, y, 0.57, 0.88);
+          for (let i = 0; i < 8; i++)
+            rect(
+              "#626267",
+              side * 9.84 - 0.25,
+              y + 0.055 + 0.103 * i,
+              0.5,
+              0.032,
+            );
+        }
+      }
+      for (let i = 0; i < 11; i++) {
+        rect("#242325", -0.073, -54 + i * 4, 0.146, 0.17);
+        rect("#ffcc5e", -0.05, -53.985 + i * 4, 0.1, 0.103);
+      }
+      // Compact zebra crossing and stop line, keeping the junction clear.
+      for (let i = -9; i <= 9; i++)
+        rect("#deddd7", i * 0.96 - 0.206, -13, 0.412, 2.32);
+      rect(white, 0.31, -14.11, 8.95, 0.28);
+      for (const x of [2.6, 7.55]) {
+        rect("#e5e3db", x - 0.106, -23, 0.212, 4.2);
+        line("#e5e3db", 0.235, [
+          [x - 0.61, -20.31],
+          [x, -18.62],
+          [x + 0.61, -20.31],
+        ]);
+      }
+      // Rubber dust and stone chips break up the otherwise solid paint.
+      for (let i = 0; i < 3400; i++) {
+        const y = -56 + wear() * 45;
+        const x =
+          i % 3 === 0
+            ? (wear() - 0.5) * 0.6
+            : (wear() < 0.5 ? -1 : 1) *
+              ((i % 2 ? 9.18 : 5.12) + (wear() - 0.5) * 0.2);
+        rect("#24252840", x, y, 0.01 + wear() * 0.04, 0.018 + wear() * 0.13);
+      }
+      for (let k = 0; k < 2; k++) {
+        const x = 2.6 + k * 4.95;
+        for (const side of [-1, 1]) {
+          const track = p.createLinearGradient(0, -35, 0, -10);
+          track.addColorStop(0, "#17191e00");
+          track.addColorStop(0.82, "#17191e58");
+          track.addColorStop(1, "#17191e00");
+          for (let t = 0; t < 6; t++)
+            rect(track, x + 0.85 * side - 0.138 + t * 0.05, -35, 0.042, 25);
+        }
+      }
+      // Curved traces of turning traffic softened into the intersection.
+      for (let n = 0; n < 52; n++) {
+        p.beginPath();
+        p.arc(
+          10.5,
+          -10.5,
+          7.9 + (n % 2 ? 1 : -1) * 0.83 + random() * 0.56 - 0.28,
+          Math.PI / 2,
+          Math.PI,
+        );
+        p.strokeStyle = "#2526300b";
+        p.lineWidth = random() * 0.16;
+        p.stroke();
       }
       p.rotate(Math.PI / 2);
-    }
-    for (let i = 0; i < 21000; i++) {
-      p.fillStyle = r() < 0.5 ? "#1d192844" : "#938b9626";
-      p.fillRect(r() * 112 - 56, r() * 112 - 56, r() * 0.23, r() * 0.096);
-    }
-    for (let i = 0; i < 100; i++) {
-      p.beginPath();
-      let x = r() * 21 - 10.5,
-        y = r() * 112 - 56;
-      p.moveTo(x, y);
-      for (let j = 0; j < 13; j++) {
-        x += r() * 0.32 - 0.116;
-        y += r() * 0.45 - 0.12;
-        p.lineTo(x, y);
-      }
-      p.lineWidth = 0.025;
-      p.strokeStyle = "#161728";
-      p.stroke();
     }
   });
 }

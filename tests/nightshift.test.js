@@ -144,6 +144,12 @@ test("wet road lengthens stopping distance and handbrake breaks rear grip", () =
   }
   assert.ok(slide(true) > slide(false));
 });
+test("a powered drift retains speed while breaking rear grip",()=>{
+  const c=Object.assign(spawn(),{v:32});
+  for(let i=0;i<120;i++)drive(c,{go:true,left:true,drift:true},0);
+  assert.ok(c.slip>.14 && c.v>0);
+  assert.ok(Math.hypot(c.v,c.lat)>25);
+});
 test("straight avenues continue past the old edge in every direction", () => {
   for (const yaw of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) {
     const c = Object.assign(spawn(0, 0), { yaw, v: 66 });

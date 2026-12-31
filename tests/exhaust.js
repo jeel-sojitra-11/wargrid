@@ -26,6 +26,25 @@ try {
   });
   await page.goto("http://localhost/");
   const rate = 48000;
+  const signatures=await page.evaluate(async rate=>{
+    const {engineMix}=await import("/audio.js");
+    const {garageCars}=await import("/fleet.js");
+    const {spawn}=await import("/drive.js");
+    const signatures=[];
+    for(const {id} of garageCars){
+      const ctx=new OfflineAudioContext(1,rate/2,rate);
+      const mix=engineMix(ctx);
+      mix({...spawn(),rpm:3400,pedal:.65},{carId:id,sound:true,rain:0},1/60,0);
+      const samples=(await ctx.startRendering()).getChannelData(0);
+      if(samples.some(x=>Math.abs(x)>=1))throw Error(id+" clipped");
+      const rms=Math.sqrt(samples.reduce((sum,x)=>sum+x*x,0)/samples.length);
+      signatures.push(rms);
+    }
+    return signatures;
+  },rate);
+  assert.equal(signatures.length,2);
+  assert.equal(new Set(signatures).size,signatures.length);
+  assert.ok(signatures.every(x=>x>.005 && x<1));
   const { stats, encoded } = await page.evaluate(async (rate) => {
     const { engineMix } = await import("/audio.js");
     const { spawn, drive } = await import("/drive.js");
@@ -44,7 +63,7 @@ try {
       for (let i = 0; i < 2; i++) drive(c, input, 0.6, spec);
       const flash = mix(
         c,
-        { sound: t < 9.5, paused: t >= 8.5 && t < 9, rain: 0 },
+        { carId:spec.id, sound: t < 9.5, paused: t >= 8.5 && t < 9, rain: 0 },
         1 / 60,
         t,
       );

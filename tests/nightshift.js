@@ -25,7 +25,42 @@ try {
   await p.waitForFunction(() => !document.querySelector("#boot"), null, {
     timeout: 60000,
   });
+  await p.click("#free");
   assert.equal(await p.locator("#garage-open, #garage, #car").count(), 0);
+  assert.ok(
+    await p.evaluate(
+      () =>
+        apexdrive.scene.getObjectByName("New Year's Eve fireworks")?.count > 0,
+    ),
+  );
+  // Race information is read-only. Only the explicit location button opens the picker.
+  assert.equal(await p.locator("button#event, #event button").count(), 0);
+  await p.click("#event");
+  assert.equal(await p.evaluate(() => apexdrive.world.mode), "roam");
+  await p.getByRole("button", { name: "Change map" }).click();
+  assert.deepEqual(
+    await p
+      .locator("[data-region]")
+      .evaluateAll((rows) => rows.map((row) => row.dataset.region)),
+    ["tokyo", "singapore", "doha", "como"],
+  );
+  for (const id of ["tokyo", "singapore", "doha", "como"]) {
+    await p.click('[data-region="' + id + '"]');
+    await p.locator("#scenery").evaluate((img) => img.decode());
+    assert.deepEqual(
+      await p
+        .locator("#scenery")
+        .evaluate((img) => [img.naturalWidth, img.naturalHeight]),
+      [3840, 2160],
+    );
+  }
+  await p.click("#expandMap");
+  assert.equal(await p.locator("#mapPhoto").isVisible(), true);
+  await p.keyboard.press("Escape");
+  await p.locator("#mapPhoto").waitFor({ state: "hidden" });
+  assert.equal(await p.locator("#regionName").innerText(), "Lake Como");
+  assert.equal(await p.locator("[aria-pressed=true]").count(), 1);
+  await p.click("#cancelPlace");
   await p.keyboard.press("g");
   assert.equal(await p.evaluate(() => apexdrive.state.paused), false);
   await p.screenshot({ path: ".qa/nightshift.jpg", quality: 95 });
@@ -63,6 +98,7 @@ try {
   await p.keyboard.press("r");
   await p.waitForFunction(() => apexdrive.world.car.z === 44);
   await p.click("#pause");
+  assert.equal(await p.locator("#route").count(), 0);
   await p.click("#sky");
   await p.click("#sky");
   assert.equal(await p.locator("#car, #garage-open, [data-model]").count(), 0);
@@ -74,6 +110,7 @@ try {
   await p.screenshot({ path: ".qa/paused.jpg" });
   await p.click("#resume");
   await p.waitForFunction(() => apexdrive.state.rain > 0.82);
+  await p.waitForFunction(() => apexdrive.state.salute > 0);
   await p.screenshot({ path: ".qa/rain-racer.jpg" });
   await p.keyboard.press("m");
   await p.click("#route");
@@ -99,6 +136,12 @@ try {
   await p.keyboard.press("c");
   await p.waitForFunction(() => apexdrive.state.view === 2);
   await p.keyboard.press("c");
+  await p.waitForFunction(() => apexdrive.state.previousView === 3);
+  await p.waitForFunction(
+    () =>
+      !!apexdrive.scene.getObjectByName("Aurora instruments")?.material.map
+        .userData.reading,
+  );
   await p.setViewportSize({ width: 390, height: 844 });
   await p.waitForTimeout(900);
   await p.screenshot({ path: ".qa/nightshift-mobile.jpg" });

@@ -39,14 +39,14 @@ function parts(racing,low){
   if(kits.has(id))return kits.get(id);
   const seat=sculpt(low),suit=sculpt(low),head=sculpt(low),wheel=sculpt(low);
   const skin=0xc48864,jacket=racing?0x36404f:0x678196;
-  seat.pad(graphite,0,-.32,.19,.418,.66,.115,.05,.23);
-  seat.pad(0x252831,0,-.027,.166,.253,.22,.109,.043);
+  seat.pad(racing?0x9e4b27:graphite,0,-.32,.19,.418,.66,.115,.05,.23);
+  seat.pad(racing?0xc47a45:0x252831,0,-.027,.166,.253,.22,.109,.043);
   seat.pad(graphite,0,-.666,-.085,.426,.097,.52,.033);
   suit.oval(jacket,0,-.35,.045,.199,.285,.124,.25);
   suit.oval(jacket,0,-.207,.047,.225,.107,.12);
   suit.link(skin,[0,-.203,.03],[0,-.06,0],.076,.064);
   for(const s of [-1,1]){
-    seat.oval(trim,s*.2,-.319,.101,.042,.263,.081,.27);
+    seat.oval(racing?0xaf562e:trim,s*.2,-.319,.101,.042,.263,.081,.27);
     suit.oval(graphite,s*.101,-.576,-.144,.096,.096,.276,.27);
     suit.link(graphite,[s*.1,-.49,-.37],[s*.1,-.76,-.58],.072,.05);
     if(racing){

@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { spawn, drive } from "../client/src/racer/drive.js";
 import {
   fleet,
+  garageCars,
+  buildSpec,
   commuter,
   shuttle,
   selectedModel,
@@ -56,4 +58,27 @@ test("saved model IDs and per-car paint have safe fallbacks", () => {
   data.set("apexdrive-paint-fd", String(paints[2][1]));
   assert.equal(selectedColor(storage, saved), paints[2][1]);
   assert.equal(selectedColor(storage, fleet[0]), fleet[0].color);
+});
+
+test("only Aurora and Formula are selectable, with five tune levels and wet-sensitive tires",()=>{
+  assert.deepEqual(garageCars.map(v=>v.id),["aurora","formula"]);
+  assert.equal(garageCars.filter(v=>v.formula).length,1);
+  for(const base of garageCars){
+    let speed=0,stop=Infinity;
+    for(let level=1;level<=5;level++){
+      const spec=buildSpec(base,{engine:level,brakes:level,tire:0},0);
+      const car=spawn();
+      for(let i=0;i<180;i++)drive(car,{go:true},0,spec);
+      assert.ok(car.v>speed,base.id+" acceleration");
+      speed=car.v;
+      const braking=spawn();
+      braking.v=35;
+      for(let i=0;i<45;i++)drive(braking,{back:true},0,spec);
+      assert.ok(braking.v<stop,base.id+" brake force");
+      stop=braking.v;
+    }
+    const grip=(tire,wet)=>buildSpec(base,{engine:1,brakes:1,tire},wet).grip;
+    assert.ok(grip(2,0)>grip(1,0)&&grip(1,0)>grip(0,0));
+    assert.ok(grip(2,1)<grip(0,1));
+  }
 });

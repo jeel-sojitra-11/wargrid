@@ -12,18 +12,19 @@ import { setup } from "./hud";
 import { effects } from "./effects";
 import { cinematicLens } from "./lens";
 import { streetRenderer } from "./street-renderer";
-import { fleet, selectedColor } from "./fleet";
+import { garageCars as fleet, buildSpec, tireGrip, selectedColor } from "./fleet";
 const world = new World(),
   localize = createView();
 const input = {},
   controls = {},
   state = {
     paused: false,
-    model: fleet.findIndex((spec) => spec.id === "aurora"),
+    model: Math.max(0,fleet.findIndex(v=>v.id===localStorage.getItem("apexdrive-car"))),
     view: 0,
     weather: 0,
     wet: 0.86,
     rain: 0,
+    snow: 0,
     t: 0,
     sound: true,
     hidden: false,
@@ -57,17 +58,41 @@ async function init() {
     return result;
   }
   const gpu = deviceReady.then(ready);
+  let player;
+  const audio = motor();
+  const hud = setup(world, state, input, () => player, audio);
+  // Show the usable garage over the existing artwork while the first
+  // GPU frame is prepared. Direct drives still wait for a rendered road.
+  if (state.home) {
+    boot.classList.add("garage-ready");
+    document.getElementById("instruments").hidden = true;
+    performance.mark("garage-ready");
+  }
   const [lib, sky] = await Promise.all([
     library().then(ready),
     atmosphere(scene, renderer, camera).then(ready),
     loadArchitecture().then(ready),
   ]);
+
+  const collection=new Map();
+  let spec;
+  state.applySetup=()=>{
+    const base=fleet[state.model];
+    player?.root.removeFromParent();
+    if(!collection.has(base.id))
+      collection.set(base.id,car(scene,lib,base,selectedColor(localStorage,base)));
+    player=collection.get(base.id);
+    scene.add(player.root);
+    player.paintMat.color.setHex(selectedColor(localStorage,base));
+    player.setWheels(state.setup.rim,state.setup.tire,state.rimColor);
+    player.setRoofOpen(state.roofOpen);
+    spec=buildSpec(base,state.setup,state.wet);
+    state.snap=true;
+  };
+  state.applySetup();
+
   const city = metropolis(scene, lib);
-  const spec = fleet[state.model];
-  const player = car(scene, lib, spec, selectedColor(localStorage, spec));
   const animate = life(scene, lib);
-  const audio = motor();
-  const hud = setup(world, state, input, player, audio);
   const trails = effects(scene);
   await gpu;
   let lens, streetView, fast;
@@ -103,10 +128,12 @@ async function init() {
   function resize() {
     needsMirror = true;
     state.scale = quality;
+    // Detail renders up to UHD. Keep the smaller adaptive budget for racing.
+    const pixels = state.graphics === 1 ? 3840 * 2160 : 2300000;
     const ratio =
       Math.min(
         devicePixelRatio,
-        Math.sqrt(2300000 / (innerWidth * innerHeight)),
+        Math.sqrt(pixels / (innerWidth * innerHeight)),
       ) * quality;
     renderer.setPixelRatio(ratio);
     renderer.setSize(innerWidth, innerHeight, false);
@@ -177,21 +204,29 @@ async function init() {
       requestAnimationFrame(render);
       return;
     }
-    if (state.graphics !== state.previousGraphics) {
+    if (state.graphics !== state.previousGraphics || state.home!==state.previousHome) {
+      if(!state.home && state.previousHome){
+        orbit=inspection=0;
+        parked=false;
+      }
+      state.previousHome=state.home;
+      const graphicsChanged=state.previousGraphics!==state.graphics;
       state.previousGraphics = state.graphics;
       quality = maxScale();
       stable = 0;
-      resize();
+      if(graphicsChanged || state.scale!==quality)resize();
     }
     state.t += dt;
     balance += dt;
     const forecast =
       state.weather === 2
         ? 1
-        : state.weather === 1
+        : state.weather === 1 || state.weather === 3
           ? 0
           : clamp((Math.sin(state.t * 0.036 - 1.63) - 0.29) * 2, 0, 1);
     state.rain = damp(state.rain, forecast, 1.3, dt);
+    state.snow = damp(state.snow, state.weather===3 ? 1 : 0, 2.5, dt);
+    state.cloudCover = Math.max(state.rain, state.snow * .91);
     state.wet = damp(
       state.wet,
       state.weather === 1 ? 0.055 : 0.84 + state.rain * 0.16,
@@ -199,15 +234,18 @@ async function init() {
       dt,
     );
     while (balance >= step) {
-      world.update(controls, state.wet, spec);
+      if (!state.home) {
+        spec.grip=tireGrip(fleet[state.model],state.setup,state.wet);
+        world.update(controls,state.wet,spec);
+      }
       balance -= step;
     }
     const view = localize(world, balance),
       c = view.car;
     if (view.rebased) needsMirror = true;
     const flash = audio.update(world.car, state, dt);
-    const inside=state.view===3;
-    player.update(c, flash,inside,dt,state.t);
+    const inside=state.view===3 && !!player.cabin;
+    player.update(c, flash, inside, dt, state.t, state.rain);
     city(view, state.t, world.elapsed);
     const speed = Math.abs(c.v);
     const bp = c.boostPower || 0;
@@ -263,12 +301,12 @@ async function init() {
     const shake = clamp(c.impact * 0.002, 0, 0.052);
     camera.position.set(
       c.x - s * dist + Math.cos(now * 0.11) * shake * bp * 0.45,
-      height + c.heave * 0.56 + Math.sin(now * 0.08) * shake,
+      height + c.height * (state.view === 2 ? 1 : .48) + c.heave * 0.56 + Math.sin(now * 0.08) * shake,
       c.z + k * dist,
     );
     camera.lookAt(
       c.x + s * (12 + bp * 2.5),
-      1.19 - 1.02 * inspection,
+      1.19 + c.height * (state.view === 2 ? 1 : .72) - 1.02 * inspection,
       c.z - k * (12 + bp * 2.5),
     );
     const targetFov = clamp(
@@ -281,6 +319,18 @@ async function init() {
       102,
     );
     camera.fov = serial ? damp(camera.fov, targetFov, 10, dt) : targetFov;
+    if(camera.view?.enabled)camera.clearViewOffset();
+    if (state.home) {
+      const portrait = innerWidth < 760 && innerHeight > innerWidth;
+      const a = c.yaw + state.previewAngle;
+      const radius = (portrait ? 3.22 : 4.65) * (spec.formula?1.12:1) / camera.aspect;
+      camera.fov = portrait ? 100 : 45;
+      const range = radius / Math.tan(camera.fov*Math.PI/360);
+      camera.position.set(c.x-Math.sin(a)*range,spec.id==="aurora" && state.roofOpen ? 1.14+range*.285 : 1.08+range*.135,c.z+Math.cos(a)*range);
+      camera.lookAt(c.x,.58,c.z);
+      if(portrait) camera.setViewOffset(innerWidth,innerHeight,0,innerHeight*.26,innerWidth,innerHeight);
+      else camera.translateX(-radius*camera.aspect*.29);
+    }
     camera.userData.rear=inside;
     const rear=inside?player.cabin.place(camera,c,state.t):null;
     const rearDue=inside&&(snap || serial%(state.economical?5:3)===0 ||needsMirror);
@@ -289,7 +339,7 @@ async function init() {
     animate(view, state.t, camera, state.economical);
     trails(view, state, camera, dt);
     city.cull(camera, state.economical);
-    sky.update(state.t, dt, state.rain, state.wet, view);
+    sky.update(state.t, dt, state.rain, view, state.cloudCover, state.snow, state.economical);
     const interval =
       state.graphics === 1 ? 1 : quality < 0.65 ? 4 : state.economical ? 3 : 2;
     const moving = speed > 0.4 || drag || Math.abs(orbit - lastOrbit) > 0.002;
@@ -328,7 +378,7 @@ async function init() {
       state.fps = (1000 * frames) / (now - second);
       // React promptly to GPU pressure. Require sustained headroom before
       // recreating the render targets at a higher resolution.
-      if (state.graphics !== 1) {
+      if (state.graphics !== 1 && !state.home) {
         stable = state.fps >= 58.5 ? stable + 1 : 0;
         if (state.fps < 54 && quality > 0.55) {
           quality = Math.max(
@@ -355,6 +405,7 @@ async function init() {
   render(performance.now());
 }
 init().catch((e) => {
+  boot.classList.remove("garage-ready");
   console.error(e);
   document.getElementById("boot-label").textContent = (away ? region.name : "Tokyo")+" couldn't load";
   track.hidden = percent.hidden = true;

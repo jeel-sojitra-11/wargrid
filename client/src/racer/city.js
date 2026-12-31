@@ -1,6 +1,7 @@
 import * as T from "three/webgpu";
-import { positionWorld, smoothstep, texture, uv, vec2 } from "three/tsl";
-import { away, night } from "./locations";
+import { positionWorld, smoothstep, texture, uv, vec2, vec3, dot, sin } from "three/tsl";
+import { bridgeName, castShade, facadeName } from "./infrastructure";
+import { away } from "./locations";
 import { seaside } from "./coasts";
 import { streamedBlocks } from "./blocks";
 import { seed, block, street, districtType, blockSeed } from "./drive";
@@ -73,7 +74,7 @@ export async function loadArchitecture() {
   const [walls, shops, signs, turf, stoneTiles] = await Promise.all([
     new T.ImageLoader().loadAsync(away ? "/racer/places/atlas.webp" : "/racer/facades.webp"),
     new T.TextureLoader().loadAsync("/racer/storefronts.webp"),
-    new T.TextureLoader().loadAsync("/racer/signs.webp"),
+    away ? null : new T.TextureLoader().loadAsync("/racer/signs.webp"),
     new T.TextureLoader().loadAsync("/racer/lawn.webp"),
     new T.TextureLoader().loadAsync("/racer/paving.webp"),
   ]);
@@ -86,30 +87,38 @@ export async function loadArchitecture() {
   grass.colorNode = texture(turf, positionWorld.xz.div(8)).rgb;
   pavement.userData = { surface: 4, texture: stoneTiles };
   pavement.colorNode = texture(stoneTiles, positionWorld.xz.div(4)).rgb;
-  signs.colorSpace = T.SRGBColorSpace;
-  signs.anisotropy = 4;
-  ads.map = signs;
+  if (signs) {
+    signs.colorSpace = T.SRGBColorSpace;
+    signs.anisotropy = 8;
+    ads.map = signs;
+  }
   shops.colorSpace = T.SRGBColorSpace;
   shops.anisotropy = 8;
   windows.map = windows.emissiveMap = away ? paint(1536,380,(ctx,w,h)=>{
     ctx.drawImage(shops.image,0,0,shops.image.width,shops.image.height/4,0,0,w,h);
   }) : shops;
   for (let i = 0; i < 4; i++) {
-    const glass = i === 0 || i === 2;
+    const glass = i === 0 || (!away && i === 2);
     const wall = new T.MeshStandardNodeMaterial({
       metalness: glass ? 0.32 : 0.08,
       roughness: glass ? 0.29 : 0.76,
       envMapIntensity: glass ? 0.69 : 0.35,
     });
-    const coords = vec2(uv().x, positionWorld.y.sub(away && i===2 ? 0.2 : 5.1).div(away ? 16 : 16.5));
+    wall.userData.baseHeight = away && i === 2 ? 0.2 : 5.1;
+    const coords = vec2(uv().x, positionWorld.y.sub(wall.userData.baseHeight).div(away ? 16 : 16.5));
     wall.userData.surface = 2;
     wall.userData.texture = away ? paint(624,624,(ctx,w,h)=>{
       const size=walls.width/2;
       ctx.drawImage(walls,(i%2)*size+1,Math.floor(i/2)*size+1,size-2,size-2,0,0,w,h);
     }) : facade(walls, i);
+    wall.userData.texture.anisotropy = 8;
     const pane = texture(wall.userData.texture, coords).rgb;
-    wall.colorNode = pane.mul(0.79);
-    wall.emissiveNode = pane.mul(smoothstep(0.26, 0.66, pane.g)).mul(night ? 1.85 : 0.74);
+    const shade = smoothstep(4, 16, positionWorld.y).mul(0.35).add(0.65);
+    wall.colorNode = pane.mul(0.79).mul(shade);
+    const room = coords.mul(vec2(6,away?4:5)).floor();
+    const blinds = sin(dot(room,vec2(27.14,61.5))).mul(126.74).fract();
+    const inside = smoothstep(0.18,0.72,pane.g).mul(blinds.mul(.84).add(.54));
+    wall.emissiveNode = pane.mul(inside).mul(vec3(.86,.72,.57)).mul(shade);
     fronts[i] = wall;
   }
 }
@@ -281,6 +290,9 @@ for (let i = 0; i < blade.count; i++) {
   );
 }
 palmLeaf.computeVertexNormals();
+const vertical = new T.Vector3(0, 1, 0);
+const stem = new T.Vector3(), stemRotation = new T.Quaternion();
+const palmStem=new T.CylinderGeometry(.94,1,1,9,1,true);
 function palm(b, x, z, r) {
   const h = 7.2 + r() * 4.8,
     lean = 0.72 + r() * 0.95;
@@ -290,12 +302,11 @@ function palm(b, x, z, r) {
     const pt = (t) => [x + lean * t * t, h * t, z + 0.55 * t];
     const [x0, y0, z0] = pt(t0);
     const [x1, y1, z1] = pt(t1);
-    b.beam(
-      j % 2 ? 0x6e5348 : 0x8a6d59,
-      [x0, y0, z0],
-      [x1, y1, z1],
-      0.21 - j * 0.014,
-    );
+    stem.set(x1 - x0, y1 - y0, z1 - z0);
+    const thickness = 0.21 - j * 0.014;
+    b.add(palmStem, barkMat, 0xfbd9ba, (x0+x1)*.5, (y0+y1)*.5, (z0+z1)*.5,
+      thickness, stem.length()+.025, thickness,
+      stemRotation.setFromUnitVectors(vertical,stem.normalize()));
   }
   const cx = x + lean;
   const cz = z + 0.55;
@@ -534,6 +545,11 @@ function skyline(scene, lib) {
           15.944,
           yaw,
         );
+        // Recessed bays with continuous metal mullions, cornice and cap.
+        for (const u of [-7.44,0,7.44])
+          b.add(box,opaque,0x67717d,X+8.06*s+u*c,(h+7)/2,Z+8.06*c-u*s,.18,h-3,.32,yaw);
+        if (k===0 && h>16)
+          facadeName(b,X+8.21*s,h+.35,Z+8.21*c,yaw,10,i+2*j+a);
         b.cube(ink, X, h + 2, Z, 15.56, 0.533, 16.526, yaw);
         b.cube(concrete, X, h + 3, Z, 9, 2, 7, yaw);
         for (const y of [4.87, 9.9, 3.3 * Math.round((h * 0.73) / 3.3)])
@@ -566,13 +582,28 @@ function skyline(scene, lib) {
     const x = (i + 0.5) * block;
     b.cube(concrete, x, 9.437, -54, block, 1.13, 6.16);
     b.cube(ink, x, 8.69, -54, block, 0.48, 5.24);
-    b.cube(0x00e6de, x, 9.72, -50.898, block, 0.102, 0.071);
+    // Rail deck with through girders, web stiffeners and service walkways.
+    castShade(b,x,-52,block*1.18,12);
+    for(const s of [-1,1]){
+      for(const y of [8.93,9.99,10.53,11.13])
+        b.add(box,opaque,0x949ba4,x,y,-54+s*3.1,block,y<10?.144:.072,.19);
+      for(let k=0;k<24;k++){
+        const dx=x-block/2+k*block/24;
+        b.add(box,opaque,0x778596,dx,10.06,-54+s*3.12,.115,2.32,.205);
+      }
+      bridgeName(b,x-56,9.27,-54+s*3.36,s>0?0:Math.PI,13.4);
+      b.add(box,opaque,0x47505e,x,8.32,-54+s*1.78,block,.28,.53);
+      if(s===1)for(const dx of [-39,39]){
+        b.add(box,opaque,0x808a95,x+dx,8.11,-54,4.22,.77,5.86);
+        b.add(box,opaque,0x5d6872,x+dx,.65,-54,2.68,1.3,5.2);
+      }
+    }
     for (let k = 0; k < 5; k++) {
       b.cube(0x50536a, x - 52 + k * 22, 10.697, -51.328, 0.111, 1.334, 0.11);
       b.cube(0xff8231, x - 52 + k * 22, 8.461, -51.551, 0.65, 0.11, 0.35);
     }
     for (const offset of [-39, 39])
-      b.cube(concrete, x + offset, 4.6, -54, 2.144, 9.2, 4.84);
+      b.add(box, opaque, 0x929491, x + offset, 4.6, -54, 2.144, 9.2, 4.84);
   }
   const track = b.finish(scene);
   const train = new Batch();
@@ -901,7 +932,8 @@ function district(scene, lib, i, j) {
       if (k % 2 === 0) {
         const [X, , Z] = loc(t, 0, 44.136);
         if (park && k === 0) continue;
-        tree(b, X, Z, r, (k + a + i + j) % 3 === 0 || k === 0);
+        // Keep the intersection sight lines clear below the guide signs.
+        tree(b, X, Z, r, (k + a + i + j) % 3 === 0 || k === 0, Math.abs(k)===4 ? .58 : 1);
         cube(0x383647, t, 0.313, 44.116, 3.65, 0.41, 1.497);
         for (let n = 0; n < 5; n++)
           b.add(

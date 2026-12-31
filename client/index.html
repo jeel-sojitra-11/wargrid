@@ -8,17 +8,30 @@
     />
     <meta name="theme-color" content="#0c101b" />
     <title>APEX DRIVE — Tokyo Street Racing</title>
+    <script type="module" src="/src/racer/main.js"></script>
     <link rel="icon" href="/shift.svg" />
     <link rel="preload" as="fetch" href="/racer/city.pack" crossorigin />
-    <link rel="preload" as="image" href="/racer/lighting.webp" crossorigin />
     <link rel="preload" as="image" href="/racer/tarmac.webp" crossorigin />
-    <link rel="preload" as="image" href="/racer/signs.webp" crossorigin />
-    <link rel="preload" as="image" href="/racer/sunset.webp" crossorigin />
     <link rel="preload" as="image" href="/racer/cloud.webp" crossorigin />
-    <link rel="preload" as="image" href="/racer/facades.webp" crossorigin />
     <link rel="preload" as="image" href="/racer/storefronts.webp" crossorigin />
     <link rel="preload" as="image" href="/racer/lawn.webp" crossorigin />
     <link rel="preload" as="image" href="/racer/paving.webp" crossorigin />
+    <script>
+      {
+        const map = new URLSearchParams(location.search).get("location");
+        const files = ["singapore", "doha", "como"].includes(map)
+          ? ["places/" + map, "places/atlas"]
+          : ["lighting", "facades", "sunset", "signs"];
+        for (const file of files) {
+          const preload = document.createElement("link");
+          preload.rel = "preload";
+          preload.as = "image";
+          preload.crossOrigin = "anonymous";
+          preload.href = "/racer/" + file + ".webp";
+          document.head.append(preload);
+        }
+      }
+    </script>
     <style>
       * {
         box-sizing: border-box;
@@ -78,6 +91,5 @@
         ></div>
       </div>
     </div>
-    <script type="module" src="/src/racer/main.js"></script>
   </body>
 </html>

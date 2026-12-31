@@ -134,7 +134,9 @@ export function cinematicLens(renderer) {
     .mul(0.5);
   const detail = centerColor.sub(across.add(along).mul(0.5));
   const edge = smoothstep(0.045, 0.23, dot(detail.abs(), luma));
-  const sceneColor = centerColor.add(detail.mul(mix(0.37, -0.46, edge)));
+  const sides = smoothstep(0.19, 0.44, center.x.abs());
+  const contrast = mix(sides.mul(0.22).add(0.37), sides.mul(0.24).sub(0.46), edge);
+  const sceneColor = centerColor.add(detail.mul(contrast));
   const exposed = sceneColor
     .mul(1.06)
     .add(glare.sample(screen).rgb)

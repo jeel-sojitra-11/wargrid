@@ -47,7 +47,7 @@ try {
   });
   for (const launch of ["cold", "warm"]) {
     await p.goto(
-      "http://127.0.0.1:4187/?qa" +
+      "http://127.0.0.1:4187/?qa&drive=1" +
         (process.argv.includes("webgl") ? "&webgl" : ""),
       { waitUntil: "domcontentloaded" },
     );

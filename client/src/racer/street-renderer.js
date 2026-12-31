@@ -1,5 +1,5 @@
 import * as T from "three/webgpu";
-import { region, away, night } from "./locations";
+import { region, away } from "./locations";
 import street from "./street.wgsl?raw";
 import film from "./film.wgsl?raw";
 import { environment } from "./art";
@@ -11,13 +11,17 @@ export function streetRenderer(renderer, scene, sky) {
   const queue = device.queue;
   const buffer = (size, type) =>
     device.createBuffer({ size, usage: type | GPUBufferUsage.COPY_DST });
-  const sampler = device.createSampler({
+  const filters = {
     magFilter: "linear",
     minFilter: "linear",
     mipmapFilter: "linear",
     addressModeU: "repeat",
     addressModeV: "repeat",
-  });
+  };
+  const sampler = device.createSampler(filters);
+  // Preserve lettering and lane paint at grazing angles without increasing
+  // the sampling cost of full-screen effects or water reflections.
+  const surfaceSampler = device.createSampler({ ...filters, maxAnisotropy: 8 });
   const vertex = GPUShaderStage.VERTEX,
     fragment = GPUShaderStage.FRAGMENT;
   const layout = (entries) =>
@@ -34,6 +38,7 @@ export function streetRenderer(renderer, scene, sky) {
     { visibility: vertex, buffer: { type: "read-only-storage" } },
     { sampler: {} },
     ...Array.from({ length: 4 }, () => ({ texture: {} })),
+    { sampler: {} },
   ]);
   const textureLayout = layout([{ texture: {} }]);
   const pipelineLayout = device.createPipelineLayout({
@@ -126,7 +131,15 @@ export function streetRenderer(renderer, scene, sky) {
     }
     return views.get(tex);
   }
+  let instrumentVersion = -1;
   function textureGroup(texture) {
+    if (
+      texture?.userData.instruments &&
+      instrumentVersion !== texture.version
+    ) {
+      renderer.initTexture(texture);
+      instrumentVersion = texture.version;
+    }
     const key = texture || sky.dirt;
     if (!materials.has(key))
       materials.set(key, bind(textureLayout, [view(key)]));
@@ -137,11 +150,10 @@ export function streetRenderer(renderer, scene, sky) {
   const globals = buffer(208, GPUBufferUsage.UNIFORM),
     mirrorGlobals = buffer(208, GPUBufferUsage.UNIFORM);
   const uniform = new Float32Array(52);
-  uniform[44]=region.offset??0;
-  uniform[45]=region.horizon??0;
-  uniform[46]=away?1:0;
-  uniform[47]=night?1:0;
-  new T.Color(region.water??0x19505a).toArray(uniform,48);
+  uniform[44] = region.offset ?? 0;
+  uniform[45] = region.horizon ?? 0;
+  uniform[46] = away ? 1 : 0;
+  new T.Color(region.water ?? 0x19505a).toArray(uniform, 48);
   const drawData = new Float32Array(32 * 1024);
   const transforms = new Float32Array(20 * 32768);
   const draws = buffer(drawData.byteLength, GPUBufferUsage.STORAGE);
@@ -154,7 +166,11 @@ export function streetRenderer(renderer, scene, sky) {
       ...maps,
       reflection,
       view(sky.clouds),
+      surfaceSampler,
     ]);
+  // All three mirrors sample slices of a single wide rear camera.
+  const rearGlobals = buffer(208, GPUBufferUsage.UNIFORM);
+  let rear, rearMap, rearGroup;
   const mirrorGroup = group(mirrorGlobals, view(sky.dirt));
   let frame, mirror, sceneGroup, filmGroup, reflectCamera;
   function target(width, height) {
@@ -200,12 +216,13 @@ export function streetRenderer(renderer, scene, sky) {
     const scale = budget ? 0.38 : 0.52;
     mirror = target(width * scale, height * scale);
     sceneGroup = group(globals, mirror.view);
+    rearGroup = group(rearGlobals, mirror.view);
     filmGroup = bind(output.getBindGroupLayout(0), [frame.view, sampler]);
   }
   function vertices(g) {
     const { position, normal, uv, color } = g.attributes;
     let entry = geometry.get(g);
-    if (entry?.version === position.version) return entry;
+    if (entry?.version === position.version && entry.colorVersion === color?.version) return entry;
     if (!entry) {
       const data = new Float32Array(11 * position.count);
       const v = buffer(data.byteLength, GPUBufferUsage.VERTEX);
@@ -249,6 +266,7 @@ export function streetRenderer(renderer, scene, sky) {
       a[j + 10] = color?.getZ(i) ?? 1;
     }
     entry.version = position.version;
+    entry.colorVersion = color?.version;
     queue.writeBuffer(entry.v, 0, a);
     return entry;
   }
@@ -275,7 +293,7 @@ export function streetRenderer(renderer, scene, sky) {
     drawData[offset + 26] = m.vertexColors ? 1 : 0;
     drawData[offset + 27] = m.fog ? 1 : 0;
     drawData[offset + 28] = tex?.offset.x ?? 0;
-    drawData[offset + 29] = tex?.offset.y ?? 0;
+    drawData[offset + 29] = m.userData.baseHeight ?? tex?.offset.y ?? 0;
     drawData[offset + 30] = tex ? 1 : 0;
     drawData[offset + 31] = m.side === T.DoubleSide ? 1 : 0;
     const matrices = o.instanceMatrix?.array,
@@ -305,8 +323,9 @@ export function streetRenderer(renderer, scene, sky) {
       count,
       amount,
       base: total,
-      map: textureGroup(tex),
-      reflect: kind < 6 && o.layers.isEnabled(0),
+      map: m.userData.rear ? rearMap : textureGroup(tex),
+      behind: o.layers.isEnabled(0) && !m.userData.rear,
+      reflect: (kind < 6 || kind === 9) && o.layers.isEnabled(0),
     });
     n++;
     total += amount;
@@ -319,29 +338,45 @@ export function streetRenderer(renderer, scene, sky) {
         submit(o, o.material[materialIndex], g, start, count);
     } else submit(o, o.material, g);
   }
-  function draw(encoder, cam, state, mirrored) {
+  function draw(encoder, cam, state, mirrored, back = false) {
     vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     if (mirrored) reflected.copy(vp);
     vp.toArray(uniform);
     reflected.toArray(uniform, 16);
     cam.position.toArray(uniform, 32);
     uniform[36] = state.t;
-    uniform[37] = state.rain;
-    uniform[38] = state.wet;
+    uniform[37] = state.cloudCover;
+
     scene.fog.color.toArray(uniform, 40);
     uniform[43] = scene.fog.density;
-    queue.writeBuffer(mirrored ? mirrorGlobals : globals, 0, uniform);
-    const pass = encoder.beginRenderPass(mirrored ? mirror.pass : frame.pass);
-    pass.setBindGroup(0, mirrored ? mirrorGroup : sceneGroup);
+    queue.writeBuffer(
+      back ? rearGlobals : mirrored ? mirrorGlobals : globals,
+      0,
+      uniform,
+    );
+    const pass = encoder.beginRenderPass(
+      back ? rear.pass : mirrored ? mirror.pass : frame.pass,
+    );
+    pass.setBindGroup(
+      0,
+      back ? rearGroup : mirrored ? mirrorGroup : sceneGroup,
+    );
     for (const mode in batches) {
       if (!batches[mode].length) continue;
       const name = mode === "sky" ? "solid" : mode;
       passes[name] ??= pipeline(name);
       pass.setPipeline(passes[name]);
-      for (const { g, first, count, amount, base, map, reflect } of batches[
-        mode
-      ]) {
-        if (mirrored && !reflect) continue;
+      for (const {
+        g,
+        first,
+        count,
+        amount,
+        base,
+        map,
+        reflect,
+        behind,
+      } of batches[mode]) {
+        if ((mirrored && !reflect) || (back && !behind)) continue;
         pass.setVertexBuffer(0, g.v);
         pass.setBindGroup(1, map);
         if (g.ib) {
@@ -357,7 +392,11 @@ export function streetRenderer(renderer, scene, sky) {
     mirror(cam) {
       reflectCamera = cam;
     },
-    render(camera, state) {
+    render(camera, state, rearCamera) {
+      if (rearCamera && !rear) {
+        rear = target(480, 128);
+        rearMap = bind(textureLayout, [rear.view]);
+      }
       scene.updateMatrixWorld();
       n = total = 0;
       for (const key in batches) batches[key].length = 0;
@@ -369,6 +408,7 @@ export function streetRenderer(renderer, scene, sky) {
         draw(commands, reflectCamera, state, true);
         reflectCamera = null;
       }
+      if (rearCamera) draw(commands, rearCamera, state, false, true);
       draw(commands, camera, state, false);
       const pass = commands.beginRenderPass({
         colorAttachments: [
@@ -388,6 +428,8 @@ export function streetRenderer(renderer, scene, sky) {
     release() {
       frame?.destroy();
       mirror?.destroy();
+      rear?.destroy();
+      rear = rearMap = null;
       frame = mirror = null;
     },
   };

@@ -1,15 +1,17 @@
 import * as T from "three/webgpu";
+import { paint } from "./art";
 import { seed, blockSeed, districtType } from "./drive";
-import { box, quad, flare, shadow, cullBatches } from "./mesh";
+import { box, quad, shadow, cullBatches } from "./mesh";
 import { streamedBlocks } from "./blocks";
-import { region, night } from "./locations";
+import { bridgeName,castShade,facadeName } from "./infrastructure";
+import { region } from "./locations";
 
 
 const italy=region.id==="como", gulf=region.id==="doha", tropic=region.id==="singapore";
 const white=0xffffff, steel=0x727a84;
 const stone=new T.MeshStandardMaterial({roughness:0.77});
 const satin=new T.MeshStandardMaterial({roughness:0.3,metalness:0.5});
-const lights=new T.Color(night?0xffdfaa:0xffefca).multiplyScalar(night?3.6:1.5);
+const lights=new T.Color(0xffefca).multiplyScalar(1.5);
 const blue=new T.Color(0x9ddcff).multiplyScalar(3);
 const textured=(g,x,y)=>{
   const uv=g.attributes.uv;
@@ -57,9 +59,8 @@ function tower(b,r,walls,x,z,H,form){
   const radius=8+r()*4;
   const floors=Math.round(H/4);
   const base=5.1;
-  const glass=walls[night?3:0];
-  const line=night?0x777d9e:gulf?0xffe6be:0xecf0ed;
-  const accent=night?blue:lights;
+  const glass=walls[0];
+  const line=gulf?0xffe6be:0xecf0ed;
   if(form<3){
     b.add(spires[form],glass,white,x,base+H*.5,z,radius,H,radius);
     for(let i=1;i<=floors;i+=gulf?2:1){
@@ -71,13 +72,18 @@ function tower(b,r,walls,x,z,H,form){
     const [f,q,a]=profile(form,1);
     b.add(trim,satin,steel,x+q*radius,base+H+.75,z,radius*f*.94,1.5,radius*f*.66,a);
     b.add(trim,stone,line,x+q*radius,base+H+1.55,z,radius*f,.21,radius*f*.72,a);
-    if(gulf||night)b.beam(accent,[x+q*radius,base+H+1.6,z],[x+q*radius,base+H+9,z],.105);
+    if(gulf)b.beam(lights,[x+q*radius,base+H+1.6,z],[x+q*radius,base+H+9,z],.105);
   }else{
     const w=radius*1.86;
-    screenWall(b,night?glass:walls[form===4?1:0],x,base+H/2,z,w,H,w);
+    screenWall(b,walls[form===4?1:0],x,base+H/2,z,w,H,w);
     for(const side of [-1,1]){
-      block(b,line,x+w*.52*side,base+H/2,z,.42,H+1,w+.2);
-      b.cube(accent,x+w*.49*side,base+H/2,z+w*.53,.087,H,.12);
+      // Corner posts leave the side windows visible behind the balconies.
+      for(const end of [-1,1]){
+        block(b,line,x+(w*.5+.07)*side,base+H/2,z+(w*.5+.07)*end,.46,H+.18,.46);
+        b.cube(lights,x+(w*.5+.315)*side,base+H/2,z+(w*.5+.07)*end,.045,H,.086);
+      }
+      block(b,steel,x+(w*.5+.04)*side,base+H/2,z,.15,H,.19);
+      block(b,steel,x,base+H/2,z+(w*.5+.04)*side,.19,H,.15);
     }
     const step=form===4?1:4;
     for(let f=1;f<=floors;f+=step){
@@ -92,7 +98,7 @@ function tower(b,r,walls,x,z,H,form){
 // Two raised decks with piers outside the road envelope. All intersections
 // remain open on the street grid below.
 function viaduct(b,j){
-  const y=night?10:13;
+  const y=13;
 
   for(let k=0;k<12;k++){
     const u=k/12,v=(k+1)/12;
@@ -102,8 +108,17 @@ function viaduct(b,j){
     for(const s of [-1,1]){
       block(b,0x7a828f,x+s*5,y,z,9.94,.96,9.85,a);
       block(b,0x474859,x+s*5,y+.5,z,9.92,.16,9.85,a);
+      block(b,0x535e68,x+s*7.5,y-.97,z,.54,1.06,9.92,a);
+      block(b,0x737f84,x+s*7.5,y-1.55,z,1.28,.18,9.92,a);
+      block(b,0xb8bdc1,x+s*10,y+1.46,z,.11,.11,9.94,a);
+      for(const dz of [-3,0,3])block(b,0xa4a7a9,x+s*10+dz*Math.sin(a),y+1.24,z+dz*Math.cos(a),.08,.51,.08,a);
+      if(k===0) {
+        const bend=offset(0);
+        bridgeName(b,bend+s*10.56,y-.24,-56,a+s*axis,14);
+        if(s===1)castShade(b,bend, -56,26,37,axis);
+      }
       block(b,0xc1c6c7,x+s*10,y+.78,z,.29,.79,9.9,a);
-      b.cube(night?blue:lights,x+s*10,y+.33,z,.17,.09,9.91,a);
+      b.cube(lights,x+s*10,y+.33,z,.17,.09,9.91,a);
       if(k%3===1)b.beam(steel,[x+s*9.8,y,z],[x+s*9.8,y+4.6,z],.08);
     }
   }
@@ -114,21 +129,23 @@ function viaduct(b,j){
 }
 
 function bridge(b){
-  const top=night?37:24;
+  const top=24;
   for(const s of [-1,1]){
     const z=56+s*11;
+    block(b,0x536070,s*30,top-4.26,56,1.62,1.54,23);
+    bridgeName(b,s*30.97,top-4.26,56,s*axis,12.6);
+    castShade(b,s*30,56,25,6,axis);
     for(const end of [-1,1]){
       const x=end*30;
       block(b,0xb9c3cd,x,top/2,z,1.85,top,1.6);
       b.cube(blue,x,top/2,z+s*.86,.19,top,.08);
-      if(s<0)block(b,0x94a2b4,x,top-4,56,1.8,1,23);
     }
     let last;
     for(let i=-15;i<=15;i++){
       const x=i*2.82;
-      const h=9+(top-10)*(Math.min(1,Math.abs(x/30))**2)-Math.max(0,Math.abs(x)-30)*1.55;
-      if(last)b.beam(night?blue:white,last,[x,h,z],.103);
-      b.beam(night?0xb99764:steel,[x,.88,z],[x,h,z],.037);
+      const h=9+(top-10)*(Math.min(1,Math.abs(x/30))**2)-Math.max(0,Math.abs(x)-30)*(top-2)/12.3;
+      if(last)b.beam(white,last,[x,h,z],.103);
+      b.beam(steel,[x,.88,z],[x,h,z],.037);
       last=[x,h,z];
     }
     b.cube(lights,0,.91,z,87,.11,.11);
@@ -146,7 +163,36 @@ function yacht(b,x,z,len){
   b.cube(white,x,5,z+1.46,2,.12,.24);
   for(const side of [-1,1])b.beam(steel,[x+side*2,1.62,z-3],[x+side*1.6,1.62,z+4],.03);
 }
-function tunnel(b,lib,r){
+// Add a weathered limestone surface to the unwrapped Blender rocks.
+function limestone(lib) {
+  const random=seed(341);
+  const map=paint(512,512,p=>{
+    p.fillStyle="#938e7e";p.fillRect(0,0,512,512);
+    for(const size of [128,64,32,16,8,4,2]){
+      for(let y=-size;y<512;y+=size)
+        for(let x=-size;x<512;x+=size){
+          const light=random()>.48;
+          p.fillStyle=light?"#ffefd537":"#14232748";
+          p.beginPath();
+          p.moveTo(x,y);p.lineTo(x+size*1.7,y-size*.3);
+          p.lineTo(x+size,y+size*random()*2);p.lineTo(x,y+size*.72);p.fill();
+        }
+    }
+  });
+  const material=new T.MeshStandardMaterial({map,roughness:.93});
+  for(const g of [lib.rock0,lib.rock1]){
+    const pos=g.attributes.position;
+    const uv=new Float32Array(pos.count*2);
+    for(let i=0;i<pos.count;i++){
+      uv[2*i]=pos.getX(i)+pos.getZ(i)*.72;
+      uv[2*i+1]=pos.getY(i)*1.51;
+    }
+    g.setAttribute("uv",new T.BufferAttribute(uv,2));
+    g.userData.cullScale=1.6;
+  }
+  return material;
+}
+function tunnel(b,lib,r,rock){
   const edge=-56;
   for(const s of [-1,1]){
     const x=edge+s*11.85;
@@ -155,16 +201,46 @@ function tunnel(b,lib,r){
     b.cube(lights,x-s*1.2,1.1,0,.16,.12,74);
     for(let z=-33;z<=33;z+=6){
       b.cube(lights,edge+s*7,6.95,z,.48,.087,3.3);
-      if(italy)b.add(lib.rock0,stone,0x9d8f7d,edge+s*17,3,z,3.5,5+r()*4,4);
+      if(italy)b.add(lib.rock0,rock,white,edge+s*17,3,z,3.5,5+r()*4,4);
     }
   }
   block(b,0x555866,edge,8.6,0,25,3,75);
+  for(const s of [-1,1]){
+    const face=s*37.65;
+    block(b,0xbfc4c9,edge,9.96,face,25.6,.36,.68);
+    bridgeName(b,edge,10.39,face+.46*s,s>0?0:Math.PI,12);
+    castShade(b,edge,s*23,24,48);
+    block(b,0x202532,edge,8.43,face,24.9,1.54,.26);
+    b.cube(lights,edge,7.42,face,24,.083,.25);
+    for(const x of [-7.62,-2.62,2.62,7.62]){
+      const center=edge+x;
+      for(const k of [-1,1]){
+        const up=x*s>0;
+        const hue=up?0xff493d:0x47ff96;
+        b.beam(hue,[center+.36*k,8.81,face+s*.17],
+          [center-(up?.36:0)*k,8.13,face+s*.17],.066);
+      }
+    }
+    for(let z=-36;z<=36;z+=4){
+      block(b,0x262b35,edge+s*10.59,3.2,z,.15,6.4,.17);
+      block(b,0xa4acaf,edge+s*10.58,2.75,z,.1,2.54,3.78);
+      b.cube(lights,edge+s*10.41,4.31,z,.08,.089,3.64);
+    }
+  }
   if(italy){
-    for(let k=0;k<25;k++)b.add(k%2?lib.rock0:lib.rock1,stone,0x887968,edge+r()*22-11,11,r()*63-31,6,5+r()*12,6);
+    // Keep the rock field above the 7.1 m soffit, including negative Y vertices.
+    for(let k=0;k<50;k++){
+      const h=2+r()*4;
+      const x=edge+r()*22-11,z=r()*60-30;
+      const y=8.3+1.12*h;
+      b.add(k%2?lib.rock0:lib.rock1,rock,white,x,y,z,5,h,5);
+      b.add(shrub,stone,0x4e7036,x,y+h*.65,z,3,2,3);
+    }
   }
 }
 
 export function seaside(scene,lib,{pavement,grass,palm,tree,fronts,windows}){
+  const rock=italy ? limestone(lib) : null;
   const stream=streamedBlocks(scene,(b,i,j)=>{
     const r=seed(blockSeed(i,j)^region.time);
     const canal=i%9===0;
@@ -188,14 +264,12 @@ export function seaside(scene,lib,{pavement,grass,palm,tree,fronts,windows}){
           block(b,steel,s*34,h,0,.08,.073,91);
           block(b,steel,0,h,s*45.54,91,.07,.075);
         }
-        b.cube(night?blue:0x9d9f9d,0,.16,s*45.55,91,.31,.37);
-        if(tropic||gulf||italy){
-          block(b,0xa48e76,s*25,.47,10,18,.32,2);
-          for(let k=0;k<(tropic?2:1);k++)yacht(b,s*(26-k*8),-2,italy?5.5:8+r()*2);
-        }
+        b.cube(0x9d9f9d,0,.16,s*45.55,91,.31,.37);
+        block(b,0xa48e76,s*25,.47,10,18,.32,2);
+        for(let k=0;k<(tropic?2:1);k++)yacht(b,s*(26-k*8),-2,italy?5.5:8+r()*2);
       }
-      if((tropic||night)&&j%4===-1)bridge(b);
-      if((italy||night)&&j%5===-2)tunnel(b,lib,r);
+      if(tropic&&j%4===-1)bridge(b);
+      if(italy&&j%5===-2)tunnel(b,lib,r,rock);
     }else{
       b.add(box,garden?grass:pavement,white,0,.08,0,91,.16,91);
       if(!shore&&!garden&&!italy){
@@ -204,6 +278,7 @@ export function seaside(scene,lib,{pavement,grass,palm,tree,fronts,windows}){
         block(b,0xd8c8b4,0,5.06,0,79.5,.34,79.5);
         for(let a=0;a<4;a++){
           const u=Math.sin(a*axis),v=Math.cos(a*axis);
+          facadeName(b,u*39.93,4.31,v*39.93,a*axis,9.5,i+2*j+a);
           for(let n=-6;n<=6;n++){
             const x=u*39.1+n*v*6,z=v*39.1-n*u*6;
             block(b,steel,x,2.5,z,.26,5,.26);
@@ -216,8 +291,8 @@ export function seaside(scene,lib,{pavement,grass,palm,tree,fronts,windows}){
         }
         imprint(0,0,131,131);
         for(const x of [-19,19])for(const z of [-19,19]){
-          const h=16+Math.floor(r()*(night?23:15))*4;
-          tower(b,r,fronts,x,z,h,night?3:gulf?(r()>.5?1:4):r()>.5?2:0);
+          const h=16+Math.floor(r()*15)*4;
+          tower(b,r,fronts,x,z,h,gulf?(r()>.5?1:4):r()>.5?2:0);
         }
       }else if(italy&&!shore){
         for(const side of [-1,1]){
@@ -227,12 +302,19 @@ export function seaside(scene,lib,{pavement,grass,palm,tree,fronts,windows}){
             const x=side*(21+r()*4),z=k*24+r()*3,h=8+4*Math.floor(r()*2);
             screenWall(b,fronts[2],x,h*.5+.2,z,16,h,13);
             b.add(roof,stone,0xa4492d,x,h+1.64,z,12.86,3.1,10.4);
+            block(b,0xdebd8f,x,h+.18,z,16.54,.26,13.56);
+            if(k===0)facadeName(b,x+side*8.16,h-.87,z,side*axis,7,i+j+side);
+            for(const y of [4.18,8.18])if(y<h){
+              block(b,0xe1c59d,x+side*8.44,y,z,1.12,.18,11.7);
+              block(b,0x303538,x+side*8.95,y+1,z,.07,.064,11.7);
+              for(let n=-5;n<=5;n++)block(b,0x292d31,x+side*8.95,y+.5,z+n*1.15,.054,.91,.054);
+            }
             block(b,0xe5c5a4,x+4,h+2.4,z+2,1.25,3.5,1.25);
           }
         }
         for(let k=0;k<16;k++){
           const z=70*r()-35;
-          b.add(lib.rock0,stone,0x6f7852,r()*9-4,4,z,9,12+r()*19,7);
+          b.add(lib.rock0,rock,0xacbd88,r()*9-4,4,z,9,9+r()*10,7);
         }
       }else{
         b.add(box,grass,0xd5deae,0,.1,0,78,.16,78);
@@ -243,8 +325,8 @@ export function seaside(scene,lib,{pavement,grass,palm,tree,fronts,windows}){
         const u=Math.sin(a*axis),v=Math.cos(a*axis);
         for(let k=-2;k<=2;k++){
           const x=u*42.1+v*k*16,z=v*42.1-u*k*16;
-          if(italy||night){
-            if(k%2===0)tree(b,x,z,r,false,italy?1.1:.73);
+          if(italy){
+            if(k%2===0)tree(b,x,z,r,false,1.1);
           }else palm(b,x,z,r);
           block(b,0x8a867e,x,.43,z,5.4,.56,1.37,a*axis);
           for(let m=-1;m<=1;m++) b.add(shrub,stone,0x507743,x+m*v*1.5,.99,z-m*u*1.5,1,.55,.79,a*axis);
@@ -262,10 +344,6 @@ export function seaside(scene,lib,{pavement,grass,palm,tree,fronts,windows}){
         block(b,0x444852,x,h/2,z,.14,h,.14);
         b.beam(steel,[x,h-1,z],[x+u*2.4,h,z+v*2.4],.082);
         b.cube(lights,x+u*2.5,h,z+v*2.5,1.1,.17,.5,a*axis);
-        if(night){
-          b.add(quad,flare,0xffd799,x+u*2.5,h,z+v*2.5,4,4,1,a*axis);
-          b.add(quad,flare,0x845638,x+u*4,.024,z+v*4,10,17,1,0,-axis);
-        }
       }
     }
     if(shore&&!italy)viaduct(b,j);

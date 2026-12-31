@@ -1,0 +1,88 @@
+#home {
+ position:fixed; inset:0; z-index:1; overflow:auto;
+ background:linear-gradient(90deg,#080d19fa 0%,#080e1ef0 22%,transparent 56%),linear-gradient(0deg,#050818a8,transparent 33%);
+ padding:5vh 5vw; touch-action:pan-y;
+}
+#home{cursor:grab;user-select:none}
+#home .custom{cursor:auto}
+#home.rotating,#home.rotating *{cursor:grabbing}
+.dragHint{pointer-events:none;transition:opacity .15s}
+.rotating .dragHint{opacity:0}
+.home-brand { margin-bottom:clamp(22px,7vh,95px) }
+.custom {width:min(340px,33vw);font-size:15px;font-weight:700}
+.custom small {color:var(--lime);letter-spacing:.12em;text-transform:uppercase}
+.custom h1 {margin:6px 0 22px;font-size:clamp(34px,4vw,58px);letter-spacing:-.06em;font-style:italic;font-weight:1000}
+.custom h1 i {color:var(--lime)}
+.custom .paint + .paint-label { margin-top: 0; }
+.custom .rims button { border-radius: 22px; }
+#roofToggle,#options,#free,#garageHome {display:flex;width:100%;justify-content:space-between;align-items:center;border:1px solid #ffffff47;background:#111928ca;padding:14px;border-radius:6px}
+#options span {font-size:12px;color:#ccd3dd}
+#free {margin-top:12px;background:var(--lime);color:#09111c;font-weight:900;font-size:19px}
+.dragHint {position:absolute;bottom:8vh;left:65%;transform:translateX(-50%);padding:11px 18px;border:1px solid #ffffff65;border-radius:24px;background:#0b1223da;font-size:14px;font-weight:bold}
+#garageHome {margin-top:12px;justify-content:center;color:var(--lime)}
+@media(max-width:759px) and (orientation:portrait){
+ #home {padding:22px 6vw;background:linear-gradient(0deg,#080e1f 45%,transparent 69%,#090f21a6)}
+ .home-brand{margin-bottom:0}
+ .custom {margin-top:35vh;width:100%;background:#0b1123e8;padding:14px;border-radius:12px}
+ .custom h1{font-size:29px;margin:3px 0}
+ .custom .paint-label{margin-top:9px}
+ .custom .paint{padding:8px 0 14px}
+ .custom .paint button{height:28px}
+ .dragHint{top:18px;right:5vw;bottom:auto;left:auto;transform:none}
+}
+@media(max-height:640px) and (orientation:landscape){
+ #home{padding:12px 3vw}
+ .home-brand{margin-bottom:12px}
+ .custom{width:max(260px,34vw);background:#091021cc;padding:10px}
+ .custom h1{margin:0;font-size:26px}
+ .custom .paint button{height:26px}
+ .dragHint{left:72%}
+}
+#roofToggle{margin-bottom:8px;padding:10px 14px}
+#roofToggle span{display:flex;align-items:center;gap:9px;font-size:13px;color:#ccd3dd}
+#roofToggle span::after{content:"";width:36px;height:20px;border-radius:20px;background:radial-gradient(circle at 10px,#fff 6px,transparent 7px),#414b60}
+#roofToggle[aria-pressed=true] span{color:var(--lime)}
+#roofToggle[aria-pressed=true] span::after{background:radial-gradient(circle at 26px,#101828 6px,transparent 7px),var(--lime)}
+@media(max-height:760px){.home-brand{margin-bottom:12px}.custom h1{margin-bottom:6px}}
+#home .custom{width:min(375px,35vw)}
+#home .custom h1{font-size:clamp(31px,3.55vw,56px);line-height:1.04;margin:12px 0}
+#openGarage,#raceNow,.garageNav,.modRow{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#openGarage,#raceNow,#carList,.modRow button{
+  width:100%;background:#141e33ec;border:1px solid #ffffff38;border-radius:7px;
+  color:white;font:inherit;padding:14px;margin:9px 0
+}
+#openGarage span,.engineInfo{font-size:13px;color:#c6d2e6}
+.engineInfo{margin:4px 0 13px}
+#carList{font-size:19px;font-weight:900;cursor:pointer;background:#121b2e;margin-top:14px}
+#toMenu{font-size:14px;color:white;font-weight:700;padding:7px 0}
+.modRow button{font-size:13px;padding:10px 2px;margin:6px 0;min-height:40px}
+.tabs{border-bottom:1px solid #ffffff36;padding-bottom:6px}
+.modRow button[aria-pressed=true]{background:var(--lime);color:#07101f;border-color:transparent}
+#home button:hover,#carList:focus{outline:2px solid white;outline-offset:1px}
+.sounds{margin-top:18px}
+#honk{position:absolute;right:2vw;top:16%;padding:9px 13px;background:#0c1426c9;border:1px solid #ffffff55;border-radius:25px;font-size:13px}
+@media(max-width:759px) and (orientation:portrait){
+ #home .custom{width:100%;margin-top:35vh}
+ #home .custom h1{font-size:30px}
+ #home .modRow button{font-size:12px}
+ #home .paint-label{font-size:13px}
+ #honk{top:21%}
+}
+@media(max-height:760px) and (orientation:landscape){
+ #home .home-brand{margin-bottom:10px}
+ #home .custom{width:clamp(292px,32vw,375px)}
+ #home .paint-label{margin-top:6px}
+ #home .paint{padding:7px 0}
+ #carList{padding:9px}
+}
+@media(max-width:759px) and (orientation:portrait){
+ #home .custom{margin-top:32vh}
+ #carList{padding:10px;margin:7px 0}
+ #home .modRow button{min-height:36px;margin:3px 0}
+ #home .sounds{margin-top:10px}
+}
+#free{touch-action:manipulation}
+
+
+
+

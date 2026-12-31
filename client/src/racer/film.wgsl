@@ -22,7 +22,8 @@ fn sampleAt(uv:vec2f)->vec3f{return textureSampleLevel(frame,linear,uv,0).rgb;}
     glow+=clamp(shine-0.76,vec3f(0),vec3f(5))*0.049;
   }
   let delta=uv-0.5;
-  let base=max(vec3f(0),(center+detail*mix(0.16,-0.53,edge)+glow)*(1.06-0.52*dot(delta,delta)));
+  let sides=smoothstep(.19,.44,abs(delta.x));
+  let base=max(vec3f(0),(center+detail*mix(0.16+0.26*sides,-0.53+0.29*sides,edge)+glow)*(1.06-0.52*dot(delta,delta)));
   let color=base*mix(vec3f(0.9,1.005,1.11),vec3f(1.035,1.005,0.975),smoothstep(0.025,0.38,base.g));
   let shoulder=max(color-0.38,vec3f(0));
   let film=min(color,vec3f(0.38))+shoulder*0.68/(shoulder+0.68);

@@ -95,7 +95,63 @@ const mix = (a, b, t) => a + (b - a) * t;
 const unit = (t) => Math.max(0, Math.min(1, t));
 const smooth = (t) => unit(t) ** 2 * (3 - 2 * unit(t));
 const sides = [-1, 1];
+function formulaBody(){
+  const {panel,link,add,surface,finish}=assembly(false);
+  function loft(key,rows){
+    surface(key,rows.map(([z,x,y,w,h])=>Array.from({length:25},(_,i)=>{
+      const a=i*Math.PI/12;
+      return [x+w*Math.cos(a),y+h*Math.sin(a),z];
+    })),true);
+  }
+  function oval(key,x,y,z,w,h,d){
+    add(key,new T.SphereGeometry(1,28,16).scale(w,h,d).translate(x,y,z));
+  }
+  // Low nose, survival cell and narrowing engine cover.
+  loft("body",[[-2.76,0,.226,.015,.012],[-2.67,0,.242,.115,.064],
+    [-2.19,0,.31,.146,.107],[-1.46,0,.427,.224,.157],[-.84,0,.44,.313,.224],
+    [-.25,0,.4,.353,.263],[.44,0,.41,.356,.282],[1.75,0,.32,.147,.173],[2.24,0,.305,.02,.04]]);
+  loft("body",[[.19,0,.546,.168,.09],[.42,0,.688,.193,.339],[.68,0,.652,.213,.32],[1.42,0,.478,.155,.222],[2,0,.41,.078,.073]]);
+  oval("carbon",0,.894,.395,.139,.103,.104);
+  oval("black",0,.631,-.09,.263,.09,.447);
+  oval("gold",0,.767,.016,.144,.157,.16);
+  oval("glass",0,.788,-.069,.148,.071,.113);
+  link("carbon",[0,.628,-.569],[0,.86,-.44],.023);
+  for(let i=0;i<24;i++){
+    const point=j=>[.267*Math.sin(j*Math.PI/24),.859,-.44*Math.cos(j*Math.PI/24)];
+    for(const side of [-1,1])link("carbon",point(i).map((n,k)=>k?n:n*side),point(i+1).map((n,k)=>k?n:n*side),.023);
+  }
+  panel("carbon",0,.087,.474,1.52,.065,2.23,.03);
+  for(const side of sides){
+    loft("body",[[-.565,side*.47,.36,.195,.123],[-.4,side*.47,.348,.287,.205],
+      [.15,side*.425,.34,.323,.243],[.68,side*.37,.306,.273,.191],[1.45,side*.22,.218,.103,.08]]);
+    oval("black",side*.476,.364,-.56,.196,.104,.038);
+    link("carbon",[side*.268,.86,.007],[side*.27,.607,.302],.035);
+    link("carbon",[side*.26,.596,-.43],[side*.549,.665,-.385],.013);
+    panel("body",side*.562,.68,-.38,.185,.068,.091,.026);
+    panel("ice",side*.56,.684,-.33,.134,.042,.01,.005);
+    link("silver",[side*.27,.531,-.48],[side*.182,.435,-1.735],.009);
+    link("carbon",[side*.76,.143,-.595],[side*.76,.143,1.327],.022);
+    panel("carbon",side*.961,.163,-2.447,.026,.25,.521,.012);
+    panel("body",side*.491,.818,2.242,.035,.416,.426,.015);
+    link("carbon",[side*.115,.302,1.885],[side*.116,.742,2.235],.039);
+    for(const z of [-1.78,1.78]){
+      for(const y of [.215,.455])for(const end of [-.32,.32])
+        link("carbon",[side*.15,y,z+end],[side*.822,y+.032,z],.024);
+      link("trim",[side*.16,.55,z-.16],[side*.774,.26,z],.021);
+    }
+    for(let i=0;i<7;i++)panel("trim",side*.47,.573-i*.004,.058+i*.06,.183,.013,.025,.005,0,side*.25);
+    for(let i=0;i<4;i++)panel("carbon",side*(.09+i*.13),.132,1.988,.016,.165,.688,.004,-.15);
+  }
+  for(let j=0;j<4;j++) panel(j===2?"body":"carbon",0,.083+j*.044,-2.64+j*.107,1.924,.031,.19,.014,-.23);
+  panel("carbon",0,.74,2.229,.967,.071,.359,.031,-.18);
+  panel("body",0,.907,2.35,.954,.043,.169,.018,-.39);
+  panel("red",0,.225,2.302,.09,.137,.055,.01);
+  for(const [key,r,z] of [["silver",.068,2.295],["black",.054,2.309]])
+    add(key,new T.CylinderGeometry(r,r,.215,32).rotateX(Math.PI/2).translate(0,.428,z));
+  return finish();
+}
 export function coachwork(v, simple = false) {
+  if(v.formula)return formulaBody();
   const { panel, link, add, surface, finish } = assembly(simple);
   const {
     nose,
@@ -149,8 +205,8 @@ export function coachwork(v, simple = false) {
       y + 0.045,
     );
     return [
-      [0, simple && z>a+.18 && z<c ? .32 : h, z],
-      [w * 0.52, simple && z>a+.18 && z<c ? .32 : h - 0.006, z],
+      [0, z>a+.18 && z<c ? .32 : h, z],
+      [w * 0.52, z>a+.18 && z<c ? .32 : h - 0.006, z],
       [w * 0.73, h - 0.025, z],
       [w * 0.84, shoulder, z],
       [w * 0.935, shoulder - 0.019, z],
@@ -727,6 +783,50 @@ export function coachwork(v, simple = false) {
         0.015,
         0.025,
       );
+  if(!simple){
+    // Bucket seats and padded dashboard below the glass.
+    panel("carbon",0,belt-.039,a+.28,W*1.48,.107,.38,.042);
+    for(const s of sides){
+      const sx=s*W*.389,sz=(b+c)*.5+.15;
+      panel("black",sx,belt-.06,sz,.438,.537,.123,.059,.17);
+      panel("trim",sx,belt+.194,sz+.032,.235,.172,.122,.045);
+      for(const edge of sides)
+        panel("carbon",sx+edge*.189,belt-.04,sz-.043,.074,.429,.173,.034,.19);
+      if(v.id==="mustang"){
+        // Twin satin racing bands run up the long hood and over the fastback.
+        const hood=Array.from({length:22},(_,i)=>{
+          const z=mix(-L+.061,a,i/21);
+          return [.021,.181].map(x=>[x*s,line(z)+.008,z]);
+        });
+        surface("carbon",hood,s<0);
+        surface("carbon",Array.from({length:14},(_,i)=>{
+          const z=mix(b,c,i/13);
+          return [.021,.181].map(x=>top(s,z,x/roofAt(z)[0],.005));
+        }),s<0);
+      }
+      if(v.id==="gt3"){
+        for(let j=0;j<5;j++){
+          const z=-axle-.07+j*.042;
+          panel("carbon",s*width(z)*.856,line(z)+fender(z)*.056-.012,z,.113,.022,.021,.006);
+        }
+      }
+      if(v.id==="r34" || v.id==="sti"){
+        // Squared rocker extensions, vented front arches and a lower splitter.
+        panel("carbon",s*(W-.028),.119,0,.101,.05,v.base-arch*2,.017);
+        for(let j=0;j<3;j++){
+          const z=-axle+arch+.077+.042*j;
+          panel("trim",s*(width(z)-.006),belt-.225,z,.03,.139,.021,.006,-.24);
+        }
+      }
+      if(v.id==="ek9")panel("red",s*(W-.033),.227,0,.023,.019,v.base-arch*2);
+      if(v.id==="fd"){
+        const z=-axle+.08;
+        panel("carbon",s*.342,line(z)+.006,z,.189,.017,.296,.008,-.14);
+        for(let j=0;j<4;j++)panel("trim",s*.342,line(z)+.012+j*.008,z-.1+j*.06,.171,.012,.021);
+      }
+    }
+    add("black",new T.TorusGeometry(.155,.015,8,32).rotateX(-.38).translate(-W*.389,belt+.04,a+.522));
+  }
   const geometry = finish();
   // Roll the leading and trailing edges into the fenders. Correct the normals
   // with the inverse transpose of the same deformation for continuous highlights.
@@ -768,7 +868,7 @@ export function coachwork(v, simple = false) {
 }
 
 // Build tire, brake disc and alloy spokes in local wheel space (axle X).
-export function alloyWheel(v) {
+export function alloyWheel(v,compound=0) {
   const { add, panel, finish } = assembly(false);
   const classic = ["ae86", "ek9"].includes(v.id);
   const bronze = v.id === "sti" || v.id === "fd";
@@ -790,7 +890,11 @@ export function alloyWheel(v) {
       new T.TorusGeometry(r, t, 6, 44).rotateY(Math.PI / 2).translate(x, 0, 0),
     );
   }
-  disc("tire", -0.008, 0.364, 0.281);
+  const grooves=[4,2,0][compound];
+  disc("tire", -.008,.353,.281);
+  const band=.281/(grooves+1);
+  for(let i=0;i<=grooves;i++)disc("tire",-.1485+band*(i+.5),.364,band-.005);
+  if(compound)hoop(compound===2?"red":"silver",.158,.323,.005);
   hoop("tire", 0.124, 0.33, 0.034);
   hoop("tire", 0.129, ring + 0.031, 0.03);
   disc("black", 0.146, ring, 0.016);

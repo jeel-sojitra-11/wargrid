@@ -107,6 +107,8 @@ export function spawn(x = -2.62, z = 44) {
     pitch: 0,
     roll: 0,
     heave: 0,
+    height: 0,
+    verticalSpeed: 0,
     wheels: Array.from({ length: 4 }, () => ({
       travel: 0,
       velocity: 0,
@@ -197,6 +199,24 @@ function constrain(c) {
 }
 const gears = [19, 31, 44, 58, 74, 96];
 export function drive(c, input, wet, spec, dt = step) {
+  if (c.verticalSpeed || c.height) {
+    c.height += (c.verticalSpeed - 10 * dt) * dt;
+    c.verticalSpeed -= 20 * dt;
+    if (c.height <= 0) {
+      c.height = c.verticalSpeed = 0;
+      for (const wheel of c.wheels) wheel.velocity = -1.55;
+    } else {
+      c.x += (Math.sin(c.yaw) * c.v + Math.cos(c.yaw) * c.lat) * dt;
+      c.z += (-Math.cos(c.yaw) * c.v + Math.sin(c.yaw) * c.lat) * dt;
+      c.travel += c.v * dt;
+      c.spin = c.slip = c.drift = c.impact = 0;
+      c.brake = c.boosting = false;
+      c.boostPower = damp(c.boostPower, 0, 7, dt);
+      c.pitch = damp(c.pitch, c.verticalSpeed * .011, 12, dt);
+      constrain(c);
+      return;
+    }
+  }
   const speed = Math.abs(c.v);
   const digital = Number(!!input.right) - Number(!!input.left);
   // Give short key taps a fine adjustment range at speed. Sustained turns,
@@ -256,10 +276,12 @@ export function drive(c, input, wet, spec, dt = step) {
   }
   c.boostPower = damp(c.boostPower, c.boosting ? 1 : 0, c.boosting ? 9 : 7, dt);
   const traction = (spec?.grip ?? 1.04) * (1 - wet * 0.128);
+  // Ease off the handbrake once the rear tires break loose at speed.
+  const blendDrift = input.drift ? clamp((c.v-6)/9,0,1)*clamp(c.slip*6,0,1) : 0;
   const brakeForce = braking
-    ? 16.4 * (c.v < 0 ? forward : brake) * traction
+    ? 16.4 * (spec?.braking ?? 1) * (c.v < 0 ? forward : brake) * traction
     : input.drift
-      ? 5.1
+      ? 5.1 - blendDrift * (2.3 + 1.9 * forward)
       : gas
         ? 0
         : 1.32;
@@ -288,7 +310,7 @@ export function drive(c, input, wet, spec, dt = step) {
   const yawRate = (c.v * Math.tan(c.steer)) / base;
   c.spin +=
     ((ff * frontArm - fr * rearArm) / 1.85 -
-      c.spin * (input.drift ? 1.18 : 0.62)) *
+      c.spin * (input.drift ? 1.18 + blendDrift * .88 : 0.62)) *
     dt *
     blend;
   c.spin = damp(
@@ -301,7 +323,7 @@ export function drive(c, input, wet, spec, dt = step) {
   const lateral = ff + fr;
   const oldLat = c.lat;
   c.lat += (lateral - c.v * c.spin) * dt;
-  c.lat = damp(c.lat, 0, 15 * (1 - blend) + (input.drift ? 0.58 : 2.55), dt);
+  c.lat = damp(c.lat, 0, 15 * (1 - blend) + (input.drift ? 0.58 - .29 * blendDrift : 2.55), dt);
   c.v += oldLat * c.spin * dt;
   c.slip = Math.abs(c.lat) / Math.max(4, speed);
   c.drift = driftingNow ? c.drift + dt * speed * c.slip * 12 : 0;
@@ -315,7 +337,7 @@ export function drive(c, input, wet, spec, dt = step) {
   let g = Math.max(1, c.gear);
   if (speed > gears[g - 1] && g < 6) g++;
   if (g > 1 && speed < gears[g - 2] * 0.84) g--;
-  c.gear = c.v < -0.3 ? -1 : g;
+  c.gear = c.v < 0 ? -1 : g;
   c.rpm = damp(
     c.rpm,
     clamp(
@@ -481,7 +503,7 @@ export class World {
     }
     for (
       let index = 0;
-      index < this.traffic.length + this.rivals.length;
+      c.height < 1.55 && index < this.traffic.length + this.rivals.length;
       index++
     ) {
       const a =

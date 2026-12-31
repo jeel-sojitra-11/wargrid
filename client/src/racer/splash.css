@@ -163,3 +163,15 @@
     display: none;
   }
 }
+
+#boot.garage-ready {
+  z-index: 0;
+  pointer-events: none;
+}
+.garage-ready .splash-title,
+.garage-ready .splash-footer {
+  display: none;
+}
+#overlay:not([hidden]) {
+  z-index: 2;
+}

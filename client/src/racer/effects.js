@@ -2,8 +2,10 @@ import { fleet } from "./fleet";
 import * as T from "three/webgpu";
 import { mesh, ground, quad, box, flare, group, lightMap } from "./mesh";
 import { paint } from "./art";
+import { newYear } from "./new-year";
 import { seed, clamp } from "./drive";
 export function effects(scene) {
+  const celebrate = newYear(scene);
   const gate = group(scene),
     r = seed(721);
   const strip = new T.MeshBasicMaterial({ color: 0xd9ff33, fog: false });
@@ -100,6 +102,7 @@ export function effects(scene) {
   skids.count = 0;
   streaks.count = 0;
   return function animate(w, s, camera, dt) {
+    celebrate(w, s, camera);
     gate.visible = w.mode === "race" || w.mode === "grid";
     if (gate.visible) {
       const point = w.nodes[w.cp];
@@ -119,7 +122,7 @@ export function effects(scene) {
       skids.count = 0;
       head = 0;
     }
-    if (m > 5 && (sliding || s.wet > 0.6)) {
+    if (!c.height && m > 5 && (sliding || s.rain > 0.25)) {
       const {track,base}=fleet[s.model];
       _p0.set(c.x - cs * track - sn * (base/2), 0.041, c.z - sn * track + cs * (base/2));
       _p1.set(c.x + cs * track - sn * (base/2), 0.041, c.z + sn * track + cs * (base/2));
